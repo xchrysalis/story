@@ -381,7 +381,7 @@ function render(){const i=Math.min(sel,Math.max(0,stories.length-1)),s=stories[i
   $('#nowState').textContent=!stories.length?'長按右上角「設定」2 秒，加入學校的故事':playing?(audio.paused?'已暫停　按 PLAY 繼續':'播放中　長按 PLAY 停止'):'轉 FM-1 的旋鈕選故事，按 PLAY 開始';
   renderBar();renderTips()}
 function renderBar(){const d=audio.duration;$('#prog').style.width=cur&&isFinite(d)&&d?(audio.currentTime/d*100)+'%':'0';$('#tCur').textContent=fmt(cur?audio.currentTime:0);$('#tDur').textContent=fmt(cur&&isFinite(d)?d:0)}
-function renderTips(){const t=[];if(!T.ready)t.push('<b>FM-1 還沒連線。</b>點右上角的「未連線 FM-1」重新連線.');
+function renderTips(){const t=[];if(!T.ready)t.push('<b>FM-1 還沒連線。</b>點右上角的「未連線 FM-1」重新連線。');
   if(stories.length&&LS.get('synced',0)!==bankCrc())t.push('<b>清單有變動。</b>到設定按「同步到 FM-1」。');
   const miss=stories.filter(s=>!s.audio&&!s.url).length;if(miss)t.push('<b>有 '+miss+' 篇還沒有音檔。</b>');
   const el=$('#tips');el.innerHTML=t.join('<br>');el.hidden=!t.length}
