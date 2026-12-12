@@ -196,6 +196,7 @@ textarea{width:100%;min-height:150px;padding:10px;border:1px solid #cfcde3;borde
     <h4>4　播放設定</h4>
     <div class="f">
       <label class="row" style="gap:8px"><input type="checkbox" id="optSpeak"> 轉旋鈕時唸出故事名稱（沒在播放時）</label>
+      <label class="row" style="gap:8px"><input type="checkbox" id="optAnnounce"> 開始播放前先唸「現在播放，○○○」，暫停時說「暫停」</label>
       <label class="row" style="gap:8px">睡前計時：<select id="optSleep"><option value="0">不計時</option><option value="15">15 分鐘</option><option value="30">30 分鐘</option><option value="45">45 分鐘</option></select>　時間到慢慢淡出後暫停</label>
       <label class="row" style="gap:8px"><input type="checkbox" id="optResume"> 從上次聽到的地方繼續</label>
     </div>
@@ -571,8 +572,26 @@ function sendStatus(force){if(!T.ready)return;const st=stateNow(),idx=cur?storie
   if(!force&&key===lastStatus)return;lastStatus=key;
   const ix=idx<0?16383:idx;for(const m of[[0xbf,113,ix>>7],[0xbf,112,ix&127],[0xbf,110,st],[0xbf,111,p]])T.send(m)}
 setInterval(()=>sendStatus(false),1000);
-async function play(i){const s=stories[i];if(!s)return;
-  if(cur&&cur.id===s.id){if(isSp())spToggle();else if(audio.paused)resume();else audio.pause();return}
+let playBusy=false;
+async function play(i){const s=stories[i];if(!s||playBusy)return;
+  if(cur&&cur.id===s.id){const pausing=!isPaused();if(isSp())await spToggle();else if(audio.paused)resume();else audio.pause();
+    if(pausing)say('暫停');return}
+  playBusy=true;try{
+    /* 網頁可能被 iOS 重新載入而忘了正在播什麼：先問 Spotify，同一首就接著播或暫停，不要從頭開始。 */
+    if(!cur&&single(s)&&LS.get('sp_tok',null)){try{const j=await spApi('GET','/me/player?additional_types=episode');
+      if(j&&j.item&&j.item.uri===s.spotify){cur={id:s.id,kind:'sp'};sp={playing:!!j.is_playing,progress:j.progress_ms||0,duration:j.item.duration_ms||0,at:Date.now(),uri:s.spotify};
+        if(j.device&&j.device.id)spDev={id:j.device.id,name:j.device.name};const pausing=sp.playing;await spToggle();if(pausing)say('暫停');log('接續 Spotify 上的「'+s.title+'」');return}}catch(e){}}
+    /* 換一篇之前先停下正在播的，再唸出要播的名稱，讓小朋友知道現在播哪一首。 */
+    if(cur&&!isPaused()){if(isSp()){try{await spApi('PUT','/me/player/pause')}catch(e){}sp.playing=false;savePos()}else{savePos();audio.pause()}}
+    await announce(s.title);
+    await startPlay(i,s)}finally{playBusy=false}}
+const single=s=>!!s.spotify&&/^spotify:(track|episode):/.test(s.spotify);
+function say(t){if(!LS.get('optAnnounce',true)||!window.speechSynthesis)return;try{speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(t);u.lang='zh-TW';u.rate=.95;speechSynthesis.speak(u)}catch(e){}}
+function announce(title){return new Promise(res=>{if(!LS.get('optAnnounce',true)||!window.speechSynthesis)return res();
+  let done=false;const end=()=>{if(!done){done=true;setTimeout(res,250)}};
+  try{speechSynthesis.cancel();const u=new SpeechSynthesisUtterance('現在播放，'+title);u.lang='zh-TW';u.rate=.95;u.onend=u.onerror=end;speechSynthesis.speak(u)}catch(e){return res()}
+  setTimeout(end,Math.min(8000,1800+[...title].length*280))})}
+async function startPlay(i,s){
   if(s.spotify){try{speechSynthesis.cancel()}catch(e){}if(isSp())savePos();return spPlay(s)}
   if(isSp()){savePos();try{await spApi('PUT','/me/player/pause')}catch(e){}sp.playing=false}
   savePos();let buf=await dbGet('audio',s.id);
@@ -669,7 +688,7 @@ $('#spTestBtn').onclick=async()=>{unlock();const u=spUri($('#spTestLink').value)
   const t=(await spTitle(u))||'Spotify 測試';await spPlay({id:'sp:test',title:t,spotify:u});};
 $('#connect2').onclick=()=>{unlock();bleConnect()};
 $('#conn').onclick=()=>{unlock();if(!T.ready)bleConnect()};
-for(const[id,key,def]of[['#optSpeak','optSpeak',true],['#optResume','optResume',true]]){$(id).checked=LS.get(key,def);$(id).onchange=e=>LS.set(key,e.target.checked)}
+for(const[id,key,def]of[['#optSpeak','optSpeak',true],['#optAnnounce','optAnnounce',true],['#optResume','optResume',true]]){$(id).checked=LS.get(key,def);$(id).onchange=e=>LS.set(key,e.target.checked)}
 $('#optSleep').value=String(LS.get('optSleep',0));$('#optSleep').onchange=e=>LS.set('optSleep',+e.target.value);
 function openPanel(){$('#panel').hidden=false;renderList();renderSyncHint();renderEditor();$('#log').textContent=logLines.join('\n')}
 $('#closePanel').onclick=()=>{$('#panel').hidden=true;render()};
