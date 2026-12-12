@@ -104,6 +104,7 @@ input,select,textarea{font:inherit;font-size:16px}
 .steps li::before{content:counter(s);width:26px;height:26px;border-radius:50%;background:#2b3577;color:#fff;display:grid;place-items:center;font-size:14px;font-weight:700}
 .list{display:flex;flex-direction:column;gap:12px;margin-top:14px}
 .item{display:grid;grid-template-columns:120px minmax(0,1fr);gap:16px;background:#fff;border:1px solid var(--line);border-radius:18px;padding:14px}
+.badge{width:72px;height:72px;border-radius:14px;display:flex;align-items:center;justify-content:center;color:#fff1c9;font:700 28px/1 ui-monospace,monospace}
 .item canvas{width:120px;height:120px;border-radius:8px;image-rendering:pixelated;background:#000}
 .item .no{font-size:13px;color:#5b5f7f;text-align:center;margin-top:4px}
 .f{display:grid;gap:10px}
@@ -138,9 +139,9 @@ textarea{width:100%;min-height:150px;padding:10px;border:1px solid #cfcde3;borde
   </section>
 
   <section class="sec">
-    <h4>2　故事清單（最多 16 篇）</h4>
+    <h4>2　故事清單（最多 200 篇）</h4>
     <p class="hint" id="remoteHint" hidden></p>
-    <p class="hint" id="localHint">貼上學校的清單會一次建好每篇的名稱，再幫每篇選音檔。也可以直接選多個音檔，用檔名當故事名稱。圖示可以拍書的封面，或用故事名稱的第一個字自動產生。</p>
+    <p class="hint" id="localHint">貼上學校的清單會一次建好每篇的名稱，再幫每篇選音檔。也可以直接選多個音檔，用檔名當故事名稱。FM-1 螢幕會顯示編號和故事名稱，轉旋鈕時 iPad 會唸出名稱。</p>
     <div class="row" id="localBtns">
       <button class="btn" id="pasteList">貼上學校清單</button>
       <label class="btn ghost">加入音檔（可多選）<input type="file" id="addAudio" accept=".mp3,.m4a,.aac,.wav,audio/*" multiple hidden></label>
@@ -178,7 +179,7 @@ textarea{width:100%;min-height:150px;padding:10px;border:1px solid #cfcde3;borde
       <button class="btn ghost" id="spOutBtn">登出</button>
     </div>
     <div style="margin-top:14px">
-      <p class="hint" style="margin:0 0 6px"><b>用 Spotify 播放清單當故事清單：</b>貼上你自己建立的播放清單連結。之後只要在 Spotify 裡往這個清單加單集或歌曲，iPad 重新整理就會自動更新並同步到 FM-1（最多 16 篇，取清單裡最新加入的 16 篇）。</p>
+      <p class="hint" style="margin:0 0 6px"><b>用 Spotify 播放清單當故事清單：</b>貼上你自己建立的播放清單連結。之後只要在 Spotify 裡往這個清單加單集或歌曲，iPad 重新整理就會自動更新並同步到 FM-1（最多 200 篇，超過時取最新加入的 200 篇）。</p>
       <div class="row">
         <input type="text" id="spListLink" placeholder="https://open.spotify.com/playlist/…" style="flex:1;min-width:220px;padding:10px 12px;border:1px solid #cfcde3;border-radius:10px">
         <button class="btn" id="spListSave">使用這個清單</button>
@@ -226,13 +227,13 @@ let toastT;function toast(m,ms){const t=$('#toast');t.textContent=m;t.hidden=fal
 const logLines=[];function log(m){logLines.unshift(new Date().toTimeString().slice(0,8)+'  '+m);logLines.length=Math.min(logLines.length,80);const l=$('#log');if(l)l.textContent=logLines.join('\n')}
 
 /* ===== 故事庫格式與同步協定（和 FM-1 韌體 story.inc 一致） ===== */
-const SB={HEADER:64,ICON:160,ICON_BYTES:12800,TITLE_BYTES:1200,RECORD:64+12800+1200+16,MAX:16,
+const SB={HEADER:64,TITLE_H:72,TITLE_BYTES:30*72,RECORD:64+30*72,MAX:200,
   crcT:(()=>{const t=new Uint32Array(256);for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xedb88320^(c>>>1):c>>>1;t[n]=c>>>0}return t})(),
   crc32(b,from,to){let c=0xffffffff;for(let i=from;i<to;i++)c=SB.crcT[(c^b[i])&255]^(c>>>8);return(c^0xffffffff)>>>0},
   build(recs){const n=recs.length,total=SB.HEADER+n*SB.RECORD,b=new Uint8Array(total),v=new DataView(b.buffer);
-    v.setUint32(0,0x314b4253,true);v.setUint16(4,1,true);v.setUint16(6,n,true);v.setUint32(8,total,true);v.setUint32(16,0xffffffff,true);
-    recs.forEach((r,i)=>{const o=SB.HEADER+i*SB.RECORD;for(let k=0;k<16;k++)v.setUint16(o+2*k,r.palette[k]||0,true);
-      v.setUint16(o+32,r.bg,true);v.setUint16(o+34,r.fg,true);b.set(r.icon,o+64);b.set(r.title,o+64+SB.ICON_BYTES)});
+    v.setUint32(0,0x314b4253,true);v.setUint16(4,2,true);v.setUint16(6,n,true);v.setUint32(8,total,true);v.setUint32(16,0xffffffff,true);
+    recs.forEach((r,i)=>{const o=SB.HEADER+i*SB.RECORD;
+      v.setUint16(o+32,r.bg,true);v.setUint16(o+34,r.fg,true);b.set(r.title,o+64)});
     v.setUint32(12,SB.crc32(b,20,total),true);return b},
   pack(a){const o=[];for(let i=0;i<a.length;i+=7){let hi=0;const g=[];for(let k=0;k<7&&i+k<a.length;k++){hi|=(a[i+k]>>7)<<k;g.push(a[i+k]&127)}o.push(hi,...g)}return o},
   unpack(d){const o=[];for(let i=0;i<d.length;i+=8){const hi=d[i];for(let k=1;k<8&&i+k<d.length;k++)o.push(d[i+k]|(((hi>>(k-1))&1)<<7))}return o},
@@ -262,11 +263,13 @@ function quantize(data){ // data: RGBA 160x160 -> {palette:[16 rgb565], icon:Uin
   const icon=new Uint8Array(SB.ICON_BYTES);for(let i=0;i<N;i++)icon[i>>1]|=i&1?lab[i]:lab[i]<<4;
   const palette=[];for(let k=0;k<16;k++)palette.push(rgb565(C[3*k]|0,C[3*k+1]|0,C[3*k+2]|0));
   return{palette,icon:Array.from(icon)}}
-function iconFromImage(img){const c=document.createElement('canvas');c.width=c.height=160;const x=c.getContext('2d');
+function iconFromImage(img){return{palette:null,icon:1}}
+function iconFromImageOld(img){const c=document.createElement('canvas');c.width=c.height=160;const x=c.getContext('2d');
   const s=Math.max(160/img.width,160/img.height),w=img.width*s,h=img.height*s;
   x.fillStyle='#000';x.fillRect(0,0,160,160);x.drawImage(img,(160-w)/2,(160-h)/2,w,h);
   return quantize(x.getImageData(0,0,160,160).data)}
-function iconFromText(title,ci){const c=document.createElement('canvas');c.width=c.height=160;const x=c.getContext('2d');const[dark,light]=COLORS[ci%COLORS.length];
+function iconFromText(title,ci){return{palette:null,icon:1}}
+function iconFromTextOld(title,ci){const c=document.createElement('canvas');c.width=c.height=160;const x=c.getContext('2d');const[dark,light]=COLORS[ci%COLORS.length];
   x.fillStyle=dark;x.fillRect(0,0,160,160);
   const g=x.createRadialGradient(64,52,10,80,80,96);g.addColorStop(0,light);g.addColorStop(1,dark);
   x.fillStyle=g;x.beginPath();x.arc(80,80,74,0,Math.PI*2);x.fill();
@@ -274,26 +277,36 @@ function iconFromText(title,ci){const c=document.createElement('canvas');c.width
   const ch=[...(title||'？').trim()][0]||'？';x.font='bold 92px '+FONT;x.textAlign='center';x.textBaseline='middle';
   x.fillStyle='rgba(0,0,0,.25)';x.fillText(ch,83,89);x.fillStyle='#fffaf0';x.fillText(ch,80,85);
   return quantize(x.getImageData(0,0,160,160).data)}
-function titleBits(title){const c=document.createElement('canvas');c.width=240;c.height=40;const x=c.getContext('2d');
-  x.fillStyle='#000';x.fillRect(0,0,240,40);x.fillStyle='#fff';x.textAlign='center';x.textBaseline='middle';
-  let size=32;const t=(title||'').trim()||'（沒有名稱）';for(;size>16;size-=2){x.font='bold '+size+'px '+FONT;if(x.measureText(t).width<=230)break}
-  x.font='bold '+size+'px '+FONT;x.fillText(t,120,21,234);
-  const d=x.getImageData(0,0,240,40).data,bits=new Uint8Array(SB.TITLE_BYTES);
-  for(let y=0;y<40;y++)for(let X=0;X<240;X++)if(d[(y*240+X)*4]>110)bits[y*30+(X>>3)]|=0x80>>(X&7);return bits}
-function recordOf(s){const[dark]=COLORS[s.color%COLORS.length];return{palette:s.palette,icon:Uint8Array.from(s.icon),bg:hex565(dark),fg:FG,title:titleBits(s.title)}}
+const titleCache=new Map();
+function titleBits(title){const t=(title||'').trim()||'（沒有名稱）';if(titleCache.has(t))return titleCache.get(t);
+  const H=SB.TITLE_H,c=document.createElement('canvas');c.width=240;c.height=H;const x=c.getContext('2d');
+  x.fillStyle='#000';x.fillRect(0,0,240,H);x.fillStyle='#fff';x.textAlign='center';x.textBaseline='middle';
+  const W=232,fits=sz=>{x.font='bold '+sz+'px '+FONT;return x.measureText(t).width<=W};
+  let lines=null,size=34;
+  if(fits(34))lines=[t];
+  else for(size=32;size>=20;size-=2){x.font='bold '+size+'px '+FONT;const ch=[...t];let a='';let i=0;
+    for(;i<ch.length&&x.measureText(a+ch[i]).width<=W;i++)a+=ch[i];
+    let b=ch.slice(i).join('');if(x.measureText(b).width<=W||size===20){if(x.measureText(b).width>W){while(b&&x.measureText(b+'…').width>W)b=[...b].slice(0,-1).join('');b+='…'}lines=[a,b];break}}
+  x.font='bold '+size+'px '+FONT;
+  if(lines.length===1)x.fillText(lines[0],120,H/2+1,W);else{x.fillText(lines[0],120,H*0.27,W);x.fillText(lines[1],120,H*0.75,W)}
+  const d=x.getImageData(0,0,240,H).data,bits=new Uint8Array(SB.TITLE_BYTES);
+  for(let y=0;y<H;y++)for(let X=0;X<240;X++)if(d[(y*240+X)*4]>110)bits[y*30+(X>>3)]|=0x80>>(X&7);
+  if(titleCache.size>400)titleCache.clear();titleCache.set(t,bits);return bits}
+function recordOf(s){const[dark]=COLORS[s.color%COLORS.length];return{bg:hex565(dark),fg:FG,title:titleBits(s.title)}}
 /* 依 FM-1 韌體的畫法畫出畫面（story_page）。 */
 function drawScreen(cv,rec,i,n,state){const x=cv.getContext('2d'),im=x.createImageData(240,240),d=im.data;
   const put=(X,Y,v)=>{const o=(Y*240+X)*4;d[o]=((v>>11)&31)*255/31;d[o+1]=((v>>5)&63)*255/63;d[o+2]=(v&31)*255/31;d[o+3]=255};
   const fill=(X,Y,w,h,v)=>{for(let yy=Y;yy<Y+h;yy++)for(let xx=X;xx<X+w;xx++)put(xx,yy,v)};
   if(!rec){fill(0,0,240,240,0);x.putImageData(im,0,0);x.fillStyle='#5ff';x.font='bold 22px monospace';x.textAlign='center';x.fillText('STORY MODE',120,100);x.fillStyle='#ddd';x.font='14px monospace';x.fillText('SYNC FROM IPAD',120,130);return}
   const dim=(rec.bg>>1)&0x7bef;fill(0,0,240,240,rec.bg);
-  for(let Y=0;Y<160;Y++)for(let X=0;X<160;X++){const at=Y*160+X,b=rec.icon[at>>1];put(40+X,22+Y,rec.palette[at&1?b&15:b>>4])}
-  for(let Y=0;Y<40;Y++)for(let X=0;X<240;X++)put(X,188+Y,rec.title[Y*30+(X>>3)]&(0x80>>(X&7))?rec.fg:rec.bg);
-  const w=n*14-6,x0=(240-w)>>1;for(let k=0;k<n;k++)fill(x0+k*14,8,8,6,k===i?rec.fg:dim);
+  for(let Y=0;Y<SB.TITLE_H;Y++)for(let X=0;X<240;X++)put(X,132+Y,rec.title[Y*30+(X>>3)]&(0x80>>(X&7))?rec.fg:rec.bg);
+  fill(20,104,200,6,dim);const th=Math.max(8,n>1?Math.floor(200/n):200),at=n>1?Math.floor(i*(200-th)/(n-1)):0;fill(20+at,104,th,6,rec.fg);
   fill(20,232,200,4,dim);
   if(state&&state.mine){if(state.st===1)for(let r=0;r<12;r++)fill(6,3+r,r<6?r+1:12-r,1,rec.fg);else if(state.st===2){fill(6,4,3,10,rec.fg);fill(12,4,3,10,rec.fg)}
     if(state.st)fill(20,232,Math.round(state.p*200/127),4,rec.fg)}
-  fill(226,4,10,10,state&&state.link?0x07e0:dim);x.putImageData(im,0,0)}
+  fill(226,4,10,10,state&&state.link?0x07e0:dim);x.putImageData(im,0,0);
+  x.textAlign='center';x.textBaseline='top';x.fillStyle=css565(rec.fg);x.font='bold 30px monospace';x.fillText(String(i+1),120,33);
+  x.fillStyle=css565((rec.fg>>1)&0x7bef);x.font='bold 15px monospace';x.fillText('OF '+n,120,74)}
 
 /* ===== 儲存 ===== */
 let dbp;function db(){return dbp||(dbp=new Promise((res,rej)=>{const r=indexedDB.open('storybox2',1);
@@ -452,7 +465,7 @@ function renderEditor(){edInit();const L=$('#edList');
     </div></div>`).join('');
   const up=[...edNew].filter(n=>ed.some(r=>r.audio===n||r.cover===n));
   $('#edUploads').innerHTML=up.length?'這次要一起上傳到 stories 資料夾的檔案：<b>'+up.map(esc).join('、')+'</b>，加上 stories.json。':'下載的 stories.json 上傳到 stories 資料夾即可（覆蓋舊的）。'}
-$('#edAudio').addEventListener('change',e=>{edInit();for(const f of Array.from(e.target.files||[])){if(ed.length>=SB.MAX){toast('最多 16 篇');break}
+$('#edAudio').addEventListener('change',e=>{edInit();for(const f of Array.from(e.target.files||[])){if(ed.length>=SB.MAX){toast('最多 '+SB.MAX+' 篇');break}
     if(ed.some(r=>r.audio===f.name)){toast(f.name+' 已經在清單裡');continue}
     ed.push({title:f.name.replace(/\.[^.]+$/,''),audio:f.name,cover:'',color:ed.length%7});edNew.add(f.name)}
   e.target.value='';renderEditor()});
@@ -468,7 +481,7 @@ $('#edList').addEventListener('click',e=>{const b=e.target.closest('button');if(
   renderEditor()});
 $('#edSpAdd').onclick=async()=>{edInit();const link=$('#edSpLink').value.trim(),u=spUri(link);
   if(!u){toast('看不懂這個連結：請在 Spotify 按「分享 → 複製連結」再貼上',4500);return}
-  if(ed.length>=SB.MAX){toast('最多 16 篇');return}if(ed.some(r=>spUri(r.spotify)===u)){toast('這個連結已經在清單裡');return}
+  if(ed.length>=SB.MAX){toast('最多 '+SB.MAX+' 篇');return}if(ed.some(r=>spUri(r.spotify)===u)){toast('這個連結已經在清單裡');return}
   let title='';if(LS.get('sp_tok',null))title=await spTitle(u);
   ed.push({title:title||'Spotify 故事 '+(ed.length+1),audio:'',spotify:link,cover:'',color:ed.length%7});$('#edSpLink').value='';renderEditor();
   if(!title)toast('記得把名稱改成故事名稱（登入 Spotify 後會自動帶入）',4000)};
@@ -553,10 +566,10 @@ const isPaused=()=>isSp()?!sp.playing:audio.paused;
 const curPos=()=>isSp()?spPos()/1000:audio.currentTime;
 const curDur=()=>isSp()?sp.duration/1000:audio.duration;
 const stateNow=()=>!cur?0:isPaused()?2:1;
-function sendStatus(force){if(!T.ready)return;const st=stateNow(),idx=cur?stories.findIndex(s=>s.id===cur.id):127,
+function sendStatus(force){if(!T.ready)return;const st=stateNow(),idx=cur?stories.findIndex(s=>s.id===cur.id):-1,
   p=cur&&isFinite(curDur())&&curDur()?Math.min(127,Math.round(curPos()/curDur()*127)):0,key=st*1e6+idx*1e3+p;
   if(!force&&key===lastStatus)return;lastStatus=key;
-  for(const m of[[0xbf,112,idx<0?127:idx],[0xbf,110,st],[0xbf,111,p]])T.send(m)}
+  const ix=idx<0?16383:idx;for(const m of[[0xbf,113,ix>>7],[0xbf,112,ix&127],[0xbf,110,st],[0xbf,111,p]])T.send(m)}
 setInterval(()=>sendStatus(false),1000);
 async function play(i){const s=stories[i];if(!s)return;
   if(cur&&cur.id===s.id){if(isSp())spToggle();else if(audio.paused)resume();else audio.pause();return}
@@ -581,9 +594,11 @@ audio.addEventListener('ended',()=>{if(isSp())return;if(cur)LS.set('pos_'+cur.id
 ['play','pause'].forEach(e=>audio.addEventListener(e,()=>{if(isSp())return;render();sendStatus(true)}));
 setInterval(()=>{if(isSp()&&sp.playing)renderBar()},1000);
 function speak(t){if(!LS.get('optSpeak',true)||!window.speechSynthesis||(cur&&!isPaused()))return;try{speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(t);u.lang='zh-TW';u.rate=.95;speechSynthesis.speak(u)}catch(e){}}
+let ccHi=0;
 onMsg=m=>{
   if(m[0]===0xf0){const r=SB.reply(m);if(r&&waiter&&r.cmd===waiter.cmd&&r.seq===waiter.seq)waiter.done(r);return}
-  if(m[0]!==0xbf)return;const[,cc,v]=m;
+  if(m[0]!==0xbf)return;const cc=m[1];if(cc===100){ccHi=m[2];return}
+  let v=m[2];if(cc===101||cc===102||cc===105){v+=ccHi*128;ccHi=0}
   if(cc>=101&&cc<=105){$('#heard').textContent='FM-1：'+({101:'選擇第 '+(v+1)+' 篇',102:'播放／暫停第 '+(v+1)+' 篇',103:'停止',104:v?'快轉':'倒退',105:'在線（'+v+' 篇）'})[cc];log('CC'+cc+' '+v)}
   if(cc===101){sel=v;const s=stories[v];if(s)speak(s.title);render()}
   else if(cc===102){sel=v;play(v)}
@@ -607,22 +622,20 @@ function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;',
 function renderList(){const L=$('#list');
   if(!stories.length){L.innerHTML='<p class="hint">還沒有故事。</p>';return}
   L.innerHTML=stories.map((s,i)=>`<div class="item" data-id="${esc(s.id)}">
-    <div><canvas width="240" height="240"></canvas><div class="no">FM-1 第 ${i+1} 篇</div></div>
+    <div><div class="badge" style="background:${COLORS[s.color%COLORS.length][0]}">${i+1}</div><div class="no">FM-1 第 ${i+1} 篇</div></div>
     <div class="f">
       <input type="text" value="${esc(s.title)}" data-act="title" aria-label="故事名稱">
       <div class="aud ${s.audio||s.spotify?'ok':s.url?'':'miss'}">${s.spotify?'Spotify：'+esc(s.spotify):s.audio?'音檔：'+esc(s.audio.name||'已加入')+'（'+(s.audio.size/1048576).toFixed(1)+' MB）':s.url?'網址：'+esc(s.url)+'（第一次播放時下載）':'還沒有音檔'}</div>
       <div class="chips"${remote?' hidden':''}>
         <label>選音檔<input type="file" accept=".mp3,.m4a,.aac,.wav,audio/*" data-act="audio" hidden></label>
         <button data-act="url">貼音檔網址</button>
-        <label>拍照／選圖當圖示<input type="file" accept="image/*" data-act="image" hidden></label>
-        <button data-act="texticon">用文字圖示</button>
         <button data-act="test">試聽</button>
       </div>
       ${remote?'<div class="chips"><button data-act="test">試聽</button></div>':''}
       <div class="chips"${remote?' hidden':''}>${COLORS.map((c,k)=>`<button class="sw${k===s.color?' on':''}" style="background:${c[0]}" data-act="color" data-k="${k}" aria-label="顏色 ${k+1}"></button>`).join('')}
         <span style="flex:1"></span><button data-act="up" ${i?'':'disabled'}>上移</button><button data-act="down" ${i<stories.length-1?'':'disabled'}>下移</button><button class="warn" data-act="del">刪除</button></div>
     </div></div>`).join('');
-  L.querySelectorAll('.item').forEach((el,i)=>drawScreen(el.querySelector('canvas'),recordOf(stories[i]),i,stories.length,null));}
+}
 async function reorder(){stories.forEach((s,j)=>s.order=j);for(const s of stories)await saveMeta(s);renderList();render();renderSyncHint()}
 $('#list').addEventListener('change',async e=>{const it=e.target.closest('.item');if(!it)return;const s=stories.find(x=>x.id===it.dataset.id),a=e.target.dataset.act;
   if(a==='title'){s.title=e.target.value.trim()||s.title;if(s.iconKind==='text')Object.assign(s,iconFromText(s.title,s.color));await saveMeta(s);renderList();render();renderSyncHint()}
@@ -639,10 +652,10 @@ $('#list').addEventListener('click',async e=>{const b=e.target.closest('button')
 $('#pasteList').onclick=()=>{$('#pasteOv').hidden=false;$('#pasteText').focus()};
 $('#pasteCancel').onclick=()=>$('#pasteOv').hidden=true;
 $('#pasteOk').onclick=async()=>{const lines=$('#pasteText').value.split(/\r?\n/).map(l=>l.replace(/^\s*(\d+|[一二三四五六七八九十]+)\s*[.、．:)）]\s*/,'').trim()).filter(Boolean);
-  let added=0;for(const t of lines){if(stories.length>=SB.MAX){toast('最多 16 篇，後面的沒有加入');break}const s=newStory(t);stories.push(s);await saveMeta(s);added++}
+  let added=0;for(const t of lines){if(stories.length>=SB.MAX){toast('最多 '+SB.MAX+' 篇，後面的沒有加入');break}const s=newStory(t);stories.push(s);await saveMeta(s);added++}
   $('#pasteOv').hidden=true;$('#pasteText').value='';renderList();render();renderSyncHint();if(added)toast('已建立 '+added+' 篇，接著幫每篇選音檔')};
 $('#addAudio').addEventListener('change',async e=>{const fs=Array.from(e.target.files||[]);e.target.value='';
-  for(const f of fs){if(stories.length>=SB.MAX){toast('最多 16 篇');break}const s=newStory(f.name.replace(/\.[^.]+$/,''));
+  for(const f of fs){if(stories.length>=SB.MAX){toast('最多 '+SB.MAX+' 篇');break}const s=newStory(f.name.replace(/\.[^.]+$/,''));
     try{await dbPut('audio',await readBuf(f),s.id);s.audio={type:f.type||'audio/mpeg',size:f.size,name:f.name};stories.push(s);await saveMeta(s)}catch(x){toast('加入失敗：'+f.name)}}
   renderList();render();renderSyncHint()});
 $('#syncBtn').onclick=()=>{unlock();sync()};
