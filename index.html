@@ -28,11 +28,15 @@ input,select,textarea{font:inherit;font-size:16px}
 .pill{display:flex;align-items:center;gap:8px;padding:8px 14px;border-radius:99px;background:var(--bg2);color:var(--mute);font-size:15px;min-height:44px}
 .pill i{width:10px;height:10px;border-radius:50%;background:#e05a6a;flex:none}
 .pill.on i{background:#5fd68a}
+.pill.warn{background:#ffd36b;color:#2b2140;font-weight:700}
+.pill.warn i{background:#e05a6a}
+.pill[hidden]{display:none}
 .gear{min-width:52px;height:44px;padding:0 14px;border-radius:99px;background:var(--bg2);color:var(--mute);font-size:15px;position:relative;overflow:hidden}
 .gear b{position:absolute;left:0;bottom:0;height:3px;background:var(--acc);width:0}
 </style>
 <header class="top">
   <h1>故事琴</h1>
+  <button class="pill" id="spPill" hidden><i></i><span>Spotify</span></button>
   <button class="pill" id="conn"><i></i><span>未連線 FM-1</span></button>
   <button class="gear" id="gear" title="長按 2 秒打開設定">設定<b id="holdbar"></b></button>
 </header>
@@ -197,6 +201,7 @@ textarea{width:100%;min-height:150px;padding:10px;border:1px solid #cfcde3;borde
     <div class="f">
       <label class="row" style="gap:8px"><input type="checkbox" id="optSpeak"> 轉旋鈕時唸出故事名稱（沒在播放時）</label>
       <label class="row" style="gap:8px"><input type="checkbox" id="optAnnounce"> 開始播放前先唸「現在播放，○○○」，暫停時說「暫停」</label>
+      <label class="row" style="gap:8px"><input type="checkbox" id="optSpQuiet"> 播 Spotify 時不唸（iPad 唸字會把聲音從 Spotify 搶走，造成按鍵失效）</label>
       <label class="row" style="gap:8px">睡前計時：<select id="optSleep"><option value="0">不計時</option><option value="15">15 分鐘</option><option value="30">30 分鐘</option><option value="45">45 分鐘</option></select>　時間到慢慢淡出後暫停</label>
       <label class="row" style="gap:8px"><input type="checkbox" id="optResume"> 從上次聽到的地方繼續</label>
     </div>
@@ -504,7 +509,7 @@ async function spLogin(){const ver=spRand(64),state=spRand(16);LS.set('sp_ver',v
   const ch=b64url(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(ver)));
   location.href='https://accounts.spotify.com/authorize?'+new URLSearchParams({client_id:SP_CID,response_type:'code',redirect_uri:SP_REDIRECT,code_challenge_method:'S256',code_challenge:ch,scope:SP_SCOPE,state})}
 async function spTokenReq(params){const r=await fetch('https://accounts.spotify.com/api/token',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams(Object.assign({client_id:SP_CID},params))});
-  const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error_description||j.error||('token '+r.status));
+  const j=await r.json().catch(()=>({}));if(!r.ok){const e=new Error(j.error_description||j.error||('token '+r.status));e.code=j.error||'';e.status=r.status;throw e}
   const old=LS.get('sp_tok',null);LS.set('sp_tok',{access:j.access_token,refresh:j.refresh_token||(old&&old.refresh),exp:Date.now()+j.expires_in*1000});return j.access_token}
 async function spHandleRedirect(){const q=new URLSearchParams(location.search);if(!q.get('code')&&!q.get('error'))return;
   history.replaceState(null,'',SP_REDIRECT);
@@ -513,9 +518,18 @@ async function spHandleRedirect(){const q=new URLSearchParams(location.search);i
   try{await spTokenReq({grant_type:'authorization_code',code:q.get('code'),redirect_uri:SP_REDIRECT,code_verifier:LS.get('sp_ver','')});toast('Spotify 已登入');log('Spotify 已登入')}
   catch(e){toast('Spotify 登入失敗：'+e.message,5000);log('Spotify 登入失敗：'+e.message)}
   renderSp()}
+/* 同一時間只續期一次：Spotify 每次續期都會換新的憑證，舊的立刻作廢。
+   只有 Spotify 明確說憑證無效（invalid_grant，例如超過 6 個月或被取消授權）才登出；沒網路只是稍後再試。 */
+let spRefreshing=null,spNeedLogin=false;
 async function spToken(){const t=LS.get('sp_tok',null);if(!t)return null;if(Date.now()<t.exp-60000)return t.access;
-  if(!t.refresh)return null;try{return await spTokenReq({grant_type:'refresh_token',refresh_token:t.refresh})}catch(e){log('Spotify 續期失敗：'+e.message);LS.set('sp_tok',null);renderSp();return null}}
-async function spApi(method,path,body){const t=await spToken();if(!t)throw new Error('login');
+  if(!t.refresh)return null;
+  if(!spRefreshing)spRefreshing=(async()=>{try{const a=await spTokenReq({grant_type:'refresh_token',refresh_token:t.refresh});spNeedLogin=false;return a}
+    catch(e){log('Spotify 續期失敗：'+e.message);
+      if(e.code==='invalid_grant'||e.code==='invalid_client'){LS.set('sp_tok',null);spNeedLogin=true;say('Spotify 需要重新登入');renderSp()}
+      return null}
+    finally{setTimeout(()=>{spRefreshing=null},0);renderSpPill()}})();
+  return spRefreshing}
+async function spApi(method,path,body){const t=await spToken();if(!t)throw new Error(LS.get('sp_tok',null)?'offline':'login');
   const r=await fetch('https://api.spotify.com/v1'+path,{method,headers:{Authorization:'Bearer '+t,'Content-Type':'application/json'},body:body?JSON.stringify(body):undefined});
   if(r.status===204||r.status===202)return null;const txt=await r.text();let j=null;try{j=txt?JSON.parse(txt):null}catch(e){}
   if(!r.ok){const msg=(j&&j.error&&(j.error.message||j.error.reason))||txt||r.status;const e=new Error(String(msg));e.status=r.status;throw e}return j}
@@ -563,7 +577,10 @@ async function spPoll(){if(!cur||cur.kind!=='sp')return;
       if(!sp.playing&&sp.duration&&sp.progress>sp.duration-4000)LS.set('pos_'+cur.id,0);else savePos()}
     render();sendStatus(false)}catch(e){log('Spotify 狀態讀取失敗：'+e.message)}
   spPollSoon(2500)}
-function renderSp(){const on=!!LS.get('sp_tok',null);const i=$('#spInfo');if(!i)return;const pl=LS.get('sp_list','');if(pl&&!$('#spListLink').value)$('#spListLink').value='https://open.spotify.com/playlist/'+pl.split(':')[2];
+function renderSpPill(){const p=$('#spPill');if(!p)return;const used=stories.some(s=>s.spotify)||!!LS.get('sp_list','');
+  const tok=LS.get('sp_tok',null);p.hidden=!used&&!!tok;p.classList.toggle('on',!!tok);p.classList.toggle('warn',!tok);
+  p.querySelector('span').textContent=tok?'Spotify 已登入':'登入 Spotify'}
+function renderSp(){renderSpPill();const on=!!LS.get('sp_tok',null);const i=$('#spInfo');if(!i)return;const pl=LS.get('sp_list','');if(pl&&!$('#spListLink').value)$('#spListLink').value='https://open.spotify.com/playlist/'+pl.split(':')[2];
   $('#spLoginBtn').textContent=on?'重新登入 Spotify':'登入 Spotify';
   i.innerHTML=(on?'<b>已登入 Spotify。</b>':'<b>還沒登入 Spotify。</b>')+' 清單裡可以放 Spotify 的單集、歌曲、專輯或播放清單連結。聲音由 iPad 上的 Spotify App 在背景播放，需要 Premium，也要讓 Spotify App 一直開著（可以放在背景）。'}
 
@@ -588,7 +605,7 @@ setInterval(()=>sendStatus(false),1000);
 let playBusy=false;
 async function play(i){const s=stories[i];if(!s||playBusy)return;
   if(cur&&cur.id===s.id){const pausing=!isPaused();if(isSp())await spToggle();else if(audio.paused)resume();else audio.pause();
-    if(pausing)say('暫停');return}
+    if(pausing&&!(isSp()&&LS.get('optSpQuiet',true)))say('暫停');return}
   playBusy=true;try{
     /* 網頁可能被 iOS 重新載入而忘了正在播什麼：先問 Spotify，同一首就接著播或暫停，不要從頭開始。 */
     if(!cur&&single(s)&&LS.get('sp_tok',null)){try{const j=await spApi('GET','/me/player?additional_types=episode');
@@ -596,12 +613,18 @@ async function play(i){const s=stories[i];if(!s||playBusy)return;
         if(j.device&&j.device.id)spDev={id:j.device.id,name:j.device.name};const pausing=sp.playing;await spToggle();if(pausing)say('暫停');log('接續 Spotify 上的「'+s.title+'」');return}}catch(e){}}
     /* 換一篇之前先停下正在播的，再唸出要播的名稱，讓小朋友知道現在播哪一首。 */
     if(cur&&!isPaused()){if(isSp()){try{await spApi('PUT','/me/player/pause')}catch(e){}sp.playing=false;savePos()}else{savePos();audio.pause()}}
-    await announce(s.title);
+    if(!(s.spotify&&LS.get('optSpQuiet',true)))await announce(s.title);
     await startPlay(i,s)}finally{playBusy=false}}
 async function restart(i){const s=stories[i];if(!s||playBusy)return;playBusy=true;try{
+    LS.set('pos_'+s.id,0);LS.set('spitem_'+s.id,null);
+    /* 同一首 Spotify：直接跳回 0 秒，不暫停、不唸，避免 iPad 把聲音從 Spotify 搶走。 */
+    if(cur&&cur.id===s.id&&cur.kind==='sp'){const q=spDev?'&device_id='+encodeURIComponent(spDev.id):'';
+      try{await spApi('PUT','/me/player/seek?position_ms=0'+q);sp.progress=0;sp.at=Date.now();if(!sp.playing)await spToggle();else spVerify(true);renderBar();sendStatus(true);log('從頭播放：'+s.title)}
+      catch(e){log('Spotify 從頭播放失敗：'+e.message);cur=null;await startPlay(i,s)}
+      return}
     if(cur&&!isPaused()){if(isSp()){try{await spApi('PUT','/me/player/pause')}catch(e){}sp.playing=false}else audio.pause()}
     LS.set('pos_'+s.id,0);LS.set('spitem_'+s.id,null);
-    await announce(s.title,'從頭播放，');
+    if(!(s.spotify&&LS.get('optSpQuiet',true)))await announce(s.title,'從頭播放，');
     if(cur&&cur.id===s.id&&cur.kind==='file'){audio.currentTime=0;resume();armSleep();render();sendStatus(true)}
     else{if(isSp())cur=null;await startPlay(i,s)}
     log('從頭播放：'+s.title)}finally{playBusy=false}}
@@ -647,7 +670,7 @@ onMsg=m=>{
   else if(cc===105){if(v!==stories.length&&!syncing&&stories.length){log('FM-1 上有 '+v+' 篇，這裡有 '+stories.length+' 篇，重新同步');LS.set('synced',0);maybeAutoSync()}sendStatus(true)}};
 
 /* ===== 畫面 ===== */
-function render(){const i=Math.min(sel,Math.max(0,stories.length-1)),s=stories[i];
+function render(){renderSpPill();const i=Math.min(sel,Math.max(0,stories.length-1)),s=stories[i];
   const mine=cur&&s&&cur.id===s.id;drawScreen($('#screen'),s?recordOf(s):null,i,stories.length,{mine,st:stateNow(),p:cur&&curDur()?curPos()/curDur()*127:0,link:T.ready});
   const playing=cur&&stories.find(x=>x.id===cur.id);
   $('#nowTitle').textContent=playing?playing.title:s?s.title:'還沒有故事';
@@ -700,6 +723,7 @@ $('#addAudio').addEventListener('change',async e=>{const fs=Array.from(e.target.
   renderList();render();renderSyncHint()});
 $('#syncBtn').onclick=()=>{unlock();sync()};
 $('#spLoginBtn').onclick=()=>spLogin();
+$('#spPill').onclick=()=>{if(!LS.get('sp_tok',null))spLogin();else toast('Spotify 已登入，重開網頁也會記住（最長 6 個月）',3500)};
 $('#spListSave').onclick=async()=>{const u=spUri($('#spListLink').value);if(!u||!u.startsWith('spotify:playlist:')){toast('請貼上 Spotify「播放清單」的連結');return}
   if(!LS.get('sp_tok',null)){toast('請先登入 Spotify');return}LS.set('sp_list',u);toast('讀取播放清單中…');await loadRemote()};
 $('#spListClear').onclick=async()=>{LS.set('sp_list','');remote=null;toast('不再使用 Spotify 播放清單');await loadRemote();renderRemote();renderList()};
@@ -715,7 +739,7 @@ $('#spTestBtn').onclick=async()=>{unlock();const u=spUri($('#spTestLink').value)
   const t=(await spTitle(u))||'Spotify 測試';await spPlay({id:'sp:test',title:t,spotify:u});};
 $('#connect2').onclick=()=>{unlock();bleConnect()};
 $('#conn').onclick=()=>{unlock();if(!T.ready)bleConnect()};
-for(const[id,key,def]of[['#optSpeak','optSpeak',true],['#optAnnounce','optAnnounce',true],['#optResume','optResume',true]]){$(id).checked=LS.get(key,def);$(id).onchange=e=>LS.set(key,e.target.checked)}
+for(const[id,key,def]of[['#optSpeak','optSpeak',true],['#optAnnounce','optAnnounce',true],['#optSpQuiet','optSpQuiet',true],['#optResume','optResume',true]]){$(id).checked=LS.get(key,def);$(id).onchange=e=>LS.set(key,e.target.checked)}
 $('#optSleep').value=String(LS.get('optSleep',0));$('#optSleep').onchange=e=>LS.set('optSleep',+e.target.value);
 function openPanel(){$('#panel').hidden=false;renderList();renderSyncHint();renderEditor();$('#log').textContent=logLines.join('\n')}
 $('#closePanel').onclick=()=>{$('#panel').hidden=true;render()};
@@ -734,7 +758,7 @@ $('#startBtn').onclick=async()=>{unlock();$('#startOv').hidden=true;wake();await
 $('#startSetup').onclick=()=>{unlock();$('#startOv').hidden=true;openPanel()};
 (async()=>{try{try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}stories=(await dbAll()).sort((a,b)=>a.order-b.order)}catch(e){toast('這個瀏覽器無法儲存故事')}
   setConn();render();renderSp();await spHandleRedirect();loadRemote()})();
-window.__story={stories:()=>stories,sync,render};
+window.__story={stories:()=>stories,sync,render,spApi};
 }
 </script>
 </body>
