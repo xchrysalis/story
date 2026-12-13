@@ -200,7 +200,8 @@ textarea{width:100%;min-height:150px;padding:10px;border:1px solid #cfcde3;borde
     <h4>4　播放設定</h4>
     <div class="f">
       <label class="row" style="gap:8px"><input type="checkbox" id="optSpeak"> 轉旋鈕時唸出故事名稱（沒在播放時）</label>
-      <label class="row" style="gap:8px"><input type="checkbox" id="optAnnounce"> 開始播放前先唸「現在播放，○○○」，暫停時說「暫停」</label>
+      <label class="row" style="gap:8px"><input type="checkbox" id="optAnnounce"> 按 PLAY 開始新故事時說「Start」；沒播成功說「喔喔」（原因記在播放失敗紀錄）</label>
+      <label class="row" style="gap:8px"><input type="checkbox" id="optShort"> 自動縮短太長的名稱（拿掉括號裡的說明、「｜」後面的文字）</label>
       <label class="row" style="gap:8px"><input type="checkbox" id="optSpQuiet"> 播 Spotify 時不唸（iPad 唸字會把聲音從 Spotify 搶走，造成按鍵失效）</label>
       <label class="row" style="gap:8px">睡前計時：<select id="optSleep"><option value="0">不計時</option><option value="15">15 分鐘</option><option value="30">30 分鐘</option><option value="45">45 分鐘</option></select>　時間到慢慢淡出後暫停</label>
       <label class="row" style="gap:8px"><input type="checkbox" id="optResume"> 從上次聽到的地方繼續</label>
@@ -209,6 +210,8 @@ textarea{width:100%;min-height:150px;padding:10px;border:1px solid #cfcde3;borde
 
   <section class="sec">
     <h4>5　疑難排解</h4>
+    <p class="hint" style="margin-bottom:4px"><b>播放失敗紀錄</b>（最新的在上面）　<button class="btn ghost" id="failClear" style="min-height:32px;padding:4px 10px">清除</button></p>
+    <div id="fails" style="font-size:14px;line-height:1.7;margin-bottom:12px"></div>
     <p class="hint">轉 FM-1 旋鈕或按 PLAY 時，這裡應該會出現 CC101 / CC102。</p>
     <div class="log" id="log"></div>
   </section>
@@ -283,6 +286,11 @@ function iconFromTextOld(title,ci){const c=document.createElement('canvas');c.wi
   const ch=[...(title||'？').trim()][0]||'？';x.font='bold 92px '+FONT;x.textAlign='center';x.textBaseline='middle';
   x.fillStyle='rgba(0,0,0,.25)';x.fillText(ch,83,89);x.fillStyle='#fffaf0';x.fillText(ch,80,85);
   return quantize(x.getImageData(0,0,160,160).data)}
+/* 故事名稱：自己改的名字優先，其次自動縮短 Spotify／清單上的長名稱。 */
+function shortTitle(t){t=String(t||'').trim();let x=t.replace(/【[^】]*】|\[[^\]]*\]|〔[^〕]*〕|（[^）]*）|\([^)]*\)/g,' ');
+  x=x.split(/\s*[｜|]\s*|\s+[-–—]\s+/).map(v=>v.trim()).filter(Boolean)[0]||'';x=x.replace(/[《》「」『』]/g,'').replace(/\s{2,}/g,' ').trim();
+  return LS.get('optShort',true)&&x?x:t}
+function niceTitle(id,raw){const n=LS.get('names',{});return (n&&n[id])||shortTitle(raw)}
 const titleCache=new Map();
 function titleBits(title){const t=(title||'').trim()||'（沒有名稱）';if(titleCache.has(t))return titleCache.get(t);
   const H=SB.TITLE_H,c=document.createElement('canvas');c.width=240;c.height=H;const x=c.getContext('2d');
@@ -407,7 +415,7 @@ async function loadPlaylist(uri){
   remote={count:pick.length,list:null,playlist:name||'Spotify 播放清單',total:items.length};renderRemote();
   const old=new Map(stories.map(s=>[s.id,s])),next2=[];let changed=false;
   for(let i=0;i<pick.length;i++){const it=pick[i],id='sp:'+it.uri,s=old.get(id)||{id,audio:null,palette:null,icon:null};
-    const title=String(it.name||'').trim()||'第 '+(i+1)+' 篇',color=i%7,key=['',title,color].join('|')+'|';
+    const title=niceTitle('sp:'+it.uri,String(it.name||'').trim())||'第 '+(i+1)+' 篇',color=i%7,key=['',title,color].join('|')+'|';
     s.title=title;s.order=i;s.color=color;s.spotify=it.uri;s.url='';s.iconKind='text';
     if(s.iconKey!==key||!s.icon){Object.assign(s,iconFromText(title,color));s.iconKey=key;changed=true}
     await saveMeta(s);next2.push(s)}
@@ -429,7 +437,7 @@ async function loadRemote(){
     const old=new Map(stories.map(s=>[s.id,s])),next=[];let changed=false;
     for(let i=0;i<list.length;i++){const it=list[i],spu=spUri(it.spotify),id=spu?'sp:'+spu:'r:'+it.audio.trim();
       const s=old.get(id)||{id,audio:null,palette:null,icon:null};
-      let title=String(it.title||'').trim();if(!title)title=spu?(s.title&&s.title!=='Spotify'?s.title:(await spTitle(spu))||'Spotify'):it.audio.trim().replace(/\.[^.]+$/,'');const color=Number.isInteger(it.color)?((it.color%7)+7)%7:i%7;
+      let title=String(it.title||'').trim();if(!title)title=spu?(s.title&&s.title!=='Spotify'?s.title:(await spTitle(spu))||'Spotify'):it.audio.trim().replace(/\.[^.]+$/,'');title=niceTitle(s.id,title);const color=Number.isInteger(it.color)?((it.color%7)+7)%7:i%7;
       s.title=title;s.order=i;s.color=color;s.iconKind=it.cover?'image':'text';s.spotify=spu||'';s.url=spu?'':resolveUrl(it.audio.trim());
       /* 音檔：沒下載過或網站上的檔案換了才下載 */
       let tag=null;if(!spu)try{const h=await fetch(s.url,{method:'HEAD',cache:'no-store'});if(h.ok)tag=fileTag(h)}catch(e){}
@@ -539,9 +547,10 @@ async function spDevice(){const d=await spApi('GET','/me/player/devices');const 
 async function spTitle(uri){try{const [,type,id]=uri.split(':');if(!['track','episode','album','playlist','show'].includes(type))return '';
   const j=await spApi('GET','/'+type+'s/'+id+(type==='episode'||type==='show'?'?market=from_token':''));return (j&&j.name)||''}catch(e){return ''}}
 const spPos=()=>sp.progress+(sp.playing?Date.now()-sp.at:0);
+let playWhat='開始';
 async function spPlay(s){
   try{const dev=await spDevice();
-    if(!dev){speak('請先打開 iPad 上的 Spotify');toast('找不到 Spotify：請打開 iPad 上的 Spotify App 一次',5000);return false}
+    if(!dev){playFail(s,'nodev','',playWhat);return false}
     const single=/^spotify:(track|episode):/.test(s.spotify),pos=LS.get('optResume',true)?LS.get('pos_'+s.id,0):0;
     const at=LS.get('optResume',true)?LS.get('spitem_'+s.id,null):null;
     const body=single?{uris:[s.spotify],position_ms:pos>5?Math.round((pos-3)*1000):0}:Object.assign({context_uri:s.spotify},at&&at.uri?{offset:{uri:at.uri},position_ms:Math.max(0,at.ms-3000)}:{});
@@ -549,11 +558,11 @@ async function spPlay(s){
     await spApi('PUT','/me/player/play?device_id='+encodeURIComponent(dev.id),body);
     cur={id:s.id,kind:'sp'};sp={playing:true,progress:body.position_ms||0,duration:0,at:Date.now(),uri:s.spotify};
     spPollSoon(800);armSleep();render();sendStatus(true);log('Spotify 播放：'+s.title+' → '+dev.name);spVerify(true,body);return true}
-  catch(e){if(e.message==='login'){speak('Spotify 還沒登入');toast('請先到設定登入 Spotify',4000)}else{toast('Spotify 播放失敗：'+e.message,5000)}log('Spotify 錯誤：'+e.message);return false}}
+  catch(e){playFail(s,failKind(e),e.message==='login'||e.message==='offline'?'':e.message,playWhat);return false}}
 async function spToggle(){try{const q=spDev?'?device_id='+encodeURIComponent(spDev.id):'';
     if(sp.playing){sp.progress=spPos();sp.playing=false;sp.at=Date.now();await spApi('PUT','/me/player/pause'+q)}
     else{sp.playing=true;sp.at=Date.now();await spApi('PUT','/me/player/play'+q)}
-    spPollSoon(800);render();sendStatus(true);spVerify(sp.playing)}catch(e){log('Spotify 錯誤：'+e.message);spPollSoon(200)}}
+    spPollSoon(800);render();sendStatus(true);spVerify(sp.playing)}catch(e){log('Spotify 錯誤：'+e.message);if(sp.playing){sp.playing=false;playFail(stories.find(x=>cur&&x.id===cur.id),failKind(e),e.message,'繼續')}spPollSoon(200)}}
 /* iPad 上 Spotify 和藍牙喇叭有時不照指令動作（被別的 App 或藍牙按鍵搶走播放）：1.8 秒後確認，不對就重送一次。 */
 let spVerifyN=0;
 async function spVerify(want,body){const n=++spVerifyN;await new Promise(r=>setTimeout(r,1800));if(n!==spVerifyN||!cur||cur.kind!=='sp')return;
@@ -561,11 +570,15 @@ async function spVerify(want,body){const n=++spVerifyN;await new Promise(r=>setT
   const same=!j||!j.item||!/^spotify:(track|episode):/.test(sp.uri)||j.item.uri===sp.uri;
   if(j&&!!j.is_playing===want&&same)return;
   log('Spotify 沒有照指令'+(want?'播放':'暫停')+'，重送一次');
-  try{if(want){const dev=await spDevice();if(!dev){toast('找不到 iPad 上的 Spotify，請打開 Spotify App 一次',5000);return}
+  try{if(want){const dev=await spDevice();if(!dev){playFail(stories.find(x=>cur&&x.id===cur.id),'nodev','重送時找不到');return}
       const b=same&&j&&j.item?null:(body||{uris:[sp.uri],position_ms:Math.round(spPos())});
       await spApi('PUT','/me/player/play?device_id='+encodeURIComponent(dev.id),b)}
     else await spApi('PUT','/me/player/pause')}
   catch(e){log('Spotify 重送失敗：'+e.message)}
+  await new Promise(r=>setTimeout(r,2500));if(n!==spVerifyN||!cur||cur.kind!=='sp')return;
+  try{const k=await spApi('GET','/me/player?additional_types=episode');if(want&&!(k&&k.is_playing)){sp.playing=false;render();sendStatus(true);
+      playFail(stories.find(x=>x.id===cur.id),'noplay',k&&k.device?'裝置：'+k.device.name:'Spotify 沒有回報播放裝置')}}
+  catch(e){if(want)playFail(stories.find(x=>cur&&x.id===cur.id),failKind(e),e.message)}
   spPollSoon(1200)}
 async function spStop(){try{if(sp.playing)await spApi('PUT','/me/player/pause')}catch(e){}savePos();cur=null;sp.playing=false;clearTimeout(spPollT);render();sendStatus(true)}
 async function spSeek(d){try{const to=Math.max(0,Math.round(spPos()+d*1000));await spApi('PUT','/me/player/seek?position_ms='+to);sp.progress=to;sp.at=Date.now();renderBar()}catch(e){log('Spotify 錯誤：'+e.message)}}
@@ -613,8 +626,21 @@ async function play(i){const s=stories[i];if(!s||playBusy)return;
         if(j.device&&j.device.id)spDev={id:j.device.id,name:j.device.name};const pausing=sp.playing;await spToggle();if(pausing)say('暫停');log('接續 Spotify 上的「'+s.title+'」');return}}catch(e){}}
     /* 換一篇之前先停下正在播的，再唸出要播的名稱，讓小朋友知道現在播哪一首。 */
     if(cur&&!isPaused()){if(isSp()){try{await spApi('PUT','/me/player/pause')}catch(e){}sp.playing=false;savePos()}else{savePos();audio.pause()}}
-    if(!(s.spotify&&LS.get('optSpQuiet',true)))await announce(s.title);
-    await startPlay(i,s)}finally{playBusy=false}}
+    await announce(s.title);
+    playWatch(s,'開始');await startPlay(i,s)}finally{playBusy=false}}
+/* 播放失敗回報：說出原因，並記在設定頁的「播放失敗紀錄」。 */
+const FAIL={nodev:'找不到 iPad 上的 Spotify',login:'Spotify 沒有登入',offline:'沒有網路',noplay:'Spotify 收到指令但沒有播放',file:'這個故事的音檔不能播放',api:'Spotify 回報錯誤'};
+let lastFail=0;
+function playFail(s,kind,detail,what){const now=Date.now();if(now-lastFail<4000)return;lastFail=now;
+  const why=FAIL[kind]||kind;try{speechSynthesis.cancel();const u=new SpeechSynthesisUtterance('喔喔');u.lang='zh-TW';u.rate=.95;speechSynthesis.speak(u)}catch(e){}
+  const L=LS.get('fails',[])||[];L.unshift({t:now,title:s?s.title:'',kind,why,detail:String(detail||'').slice(0,120)});LS.set('fails',L.slice(0,60));
+  log('播放失敗：'+(s?s.title+'：':'')+why+(detail?'（'+detail+'）':''));toast('沒有播成功：'+why,6000);renderFails()}
+function failKind(e){const m=String(e&&e.message||e);return m==='login'?'login':m==='offline'||/Load failed|NetworkError|Failed to fetch/i.test(m)?'offline':/device/i.test(m)||(e&&e.status===404)?'nodev':'api'}
+function renderFails(){const el=$('#fails');if(!el)return;const L=LS.get('fails',[])||[];
+  el.innerHTML=L.length?L.map(f=>'<div>'+new Date(f.t).toLocaleString('zh-TW',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'})+'　'+esc(f.title)+'：<b>'+esc(f.why)+'</b>'+(f.detail?'<span class="hint">（'+esc(f.detail)+'）</span>':'')+'</div>').join(''):'<p class="hint">目前沒有失敗紀錄。</p>'}
+/* 送出播放後，確認真的開始了。 */
+function playWatch(s,what){const id=s.id,t0=Date.now();setTimeout(async()=>{if(!cur||cur.id!==id){return}
+  if(cur.kind==='file'){if(audio.paused)playFail(s,'file','',what);return}},4000)}
 async function restart(i){const s=stories[i];if(!s||playBusy)return;playBusy=true;try{
     LS.set('pos_'+s.id,0);LS.set('spitem_'+s.id,null);
     /* 同一首 Spotify：直接跳回 0 秒，不暫停、不唸，避免 iPad 把聲音從 Spotify 搶走。 */
@@ -632,8 +658,8 @@ const single=s=>!!s.spotify&&/^spotify:(track|episode):/.test(s.spotify);
 function say(t){if(!LS.get('optAnnounce',true)||!window.speechSynthesis)return;try{speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(t);u.lang='zh-TW';u.rate=.95;speechSynthesis.speak(u)}catch(e){}}
 function announce(title,pre){return new Promise(res=>{if(!LS.get('optAnnounce',true)||!window.speechSynthesis)return res();
   let done=false;const end=()=>{if(!done){done=true;setTimeout(res,700)}};
-  try{speechSynthesis.cancel();const u=new SpeechSynthesisUtterance((pre||'現在播放，')+title);u.lang='zh-TW';u.rate=.95;u.onend=u.onerror=end;speechSynthesis.speak(u)}catch(e){return res()}
-  setTimeout(end,Math.min(8000,1800+[...title].length*280))})}
+  try{speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(pre===undefined?'Start':pre+title);u.lang=pre===undefined?'en-US':'zh-TW';u.rate=.95;u.onend=u.onerror=end;speechSynthesis.speak(u)}catch(e){return res()}
+  setTimeout(end,pre===undefined?1500:Math.min(8000,1800+[...title].length*280))})}
 async function startPlay(i,s){
   if(s.spotify){try{speechSynthesis.cancel()}catch(e){}if(isSp())savePos();return spPlay(s)}
   if(isSp()){savePos();try{await spApi('PUT','/me/player/pause')}catch(e){}sp.playing=false}
@@ -645,7 +671,7 @@ async function startPlay(i,s){
   audio.src=cur.url;const pos=LS.get('optResume',true)?LS.get('pos_'+s.id,0):0;
   audio.addEventListener('loadedmetadata',()=>{if(pos>5&&pos<audio.duration-5)audio.currentTime=pos-3},{once:true});
   resume();armSleep();render()}
-function resume(){clearInterval(fade);fade=null;audio.volume=1;const p=audio.play();p&&p.catch(()=>toast('請先點一下 iPad 螢幕，才能開始播放'))}
+function resume(){clearInterval(fade);fade=null;audio.volume=1;const p=audio.play();p&&p.catch(e=>{const s=cur&&stories.find(x=>x.id===cur.id);playFail(s,'file',e&&e.name==='NotAllowedError'?'iPad 要先點一下螢幕':e&&e.message)})}
 function stop(){if(!cur)return;if(isSp()){clearTimeout(sleepT);spStop();return}savePos();audio.pause();URL.revokeObjectURL(cur.url);cur=null;audio.removeAttribute('src');audio.load();clearTimeout(sleepT);render();sendStatus(true)}
 function seek(d){if(isSp()){spSeek(d);return}if(cur&&isFinite(audio.duration))audio.currentTime=Math.max(0,Math.min(audio.duration-1,audio.currentTime+d))}
 function savePos(){if(cur&&curPos()>0)LS.set('pos_'+cur.id,curPos())}
@@ -687,24 +713,26 @@ function renderList(){const L=$('#list');
   L.innerHTML=stories.map((s,i)=>`<div class="item" data-id="${esc(s.id)}">
     <div><div class="badge" style="background:${COLORS[s.color%COLORS.length][0]}">${i+1}</div><div class="no">FM-1 第 ${i+1} 篇</div></div>
     <div class="f">
-      <input type="text" value="${esc(s.title)}" data-act="title" aria-label="故事名稱">
+      <input type="text" value="${esc(s.title)}" data-act="title" aria-label="故事名稱" placeholder="輸入短一點的名字">
       <div class="aud ${s.audio||s.spotify?'ok':s.url?'':'miss'}">${s.spotify?'Spotify：'+esc(s.spotify):s.audio?'音檔：'+esc(s.audio.name||'已加入')+'（'+(s.audio.size/1048576).toFixed(1)+' MB）':s.url?'網址：'+esc(s.url)+'（第一次播放時下載）':'還沒有音檔'}</div>
       <div class="chips"${remote?' hidden':''}>
         <label>選音檔<input type="file" accept=".mp3,.m4a,.aac,.wav,audio/*" data-act="audio" hidden></label>
         <button data-act="url">貼音檔網址</button>
         <button data-act="test">試聽</button>
       </div>
-      ${remote?'<div class="chips"><button data-act="test">試聽</button></div>':''}
+      ${remote?'<div class="chips"><button data-act="test">試聽</button><button data-act="rename">改名</button>'+((LS.get('names',{})||{})[s.id]?'<button data-act="unname">用原本的名稱</button>':'')+'</div>':''}
       <div class="chips"${remote?' hidden':''}>${COLORS.map((c,k)=>`<button class="sw${k===s.color?' on':''}" style="background:${c[0]}" data-act="color" data-k="${k}" aria-label="顏色 ${k+1}"></button>`).join('')}
         <span style="flex:1"></span><button data-act="up" ${i?'':'disabled'}>上移</button><button data-act="down" ${i<stories.length-1?'':'disabled'}>下移</button><button class="warn" data-act="del">刪除</button></div>
     </div></div>`).join('');
 }
 async function reorder(){stories.forEach((s,j)=>s.order=j);for(const s of stories)await saveMeta(s);renderList();render();renderSyncHint()}
 $('#list').addEventListener('change',async e=>{const it=e.target.closest('.item');if(!it)return;const s=stories.find(x=>x.id===it.dataset.id),a=e.target.dataset.act;
-  if(a==='title'){s.title=e.target.value.trim()||s.title;if(s.iconKind==='text')Object.assign(s,iconFromText(s.title,s.color));await saveMeta(s);renderList();render();renderSyncHint()}
+  if(a==='title'){const v=e.target.value.trim(),n=LS.get('names',{})||{};if(v)n[s.id]=v;else delete n[s.id];LS.set('names',n);s.title=v||s.title;if(s.iconKind==='text')Object.assign(s,iconFromText(s.title,s.color));await saveMeta(s);renderList();render();renderSyncHint();clearTimeout(window.__renT);window.__renT=setTimeout(maybeAutoSync,1500)}
   if(a==='audio'&&e.target.files[0]){const f=e.target.files[0];try{await dbPut('audio',await readBuf(f),s.id);s.audio={type:f.type||'audio/mpeg',size:f.size,name:f.name};await saveMeta(s);toast('已加入音檔')}catch(x){toast('加入失敗，iPad 空間可能不夠')}renderList();renderTips()}
   if(a==='image'&&e.target.files[0]){const f=e.target.files[0],url=URL.createObjectURL(f),img=new Image();img.onload=async()=>{Object.assign(s,iconFromImage(img));s.iconKind='image';URL.revokeObjectURL(url);await saveMeta(s);renderList();render();renderSyncHint()};img.onerror=()=>toast('這張圖片讀不出來');img.src=url}});
 $('#list').addEventListener('click',async e=>{const b=e.target.closest('button');if(!b)return;const it=b.closest('.item'),s=stories.find(x=>x.id===it.dataset.id),i=stories.indexOf(s),a=b.dataset.act;
+  if(a==='rename'){const inp=it.querySelector('input[data-act="title"]');inp.focus();inp.select();return}
+  if(a==='unname'){const n=LS.get('names',{})||{};delete n[s.id];LS.set('names',n);toast('改回原本的名稱，重新讀取中…');await loadRemote();renderList();return}
   if(a==='color'){s.color=+b.dataset.k;if(s.iconKind==='text')Object.assign(s,iconFromText(s.title,s.color));await saveMeta(s);renderList();render();renderSyncHint()}
   if(a==='texticon'){s.iconKind='text';Object.assign(s,iconFromText(s.title,s.color));await saveMeta(s);renderList();render();renderSyncHint()}
   if(a==='url'){const box=document.createElement('div');box.className='row';box.innerHTML='<input type="text" placeholder="https://…mp3" style="flex:1;padding:8px;border:1px solid #cfcde3;border-radius:10px"><button class="btn">儲存</button>';
@@ -723,6 +751,7 @@ $('#addAudio').addEventListener('change',async e=>{const fs=Array.from(e.target.
   renderList();render();renderSyncHint()});
 $('#syncBtn').onclick=()=>{unlock();sync()};
 $('#spLoginBtn').onclick=()=>spLogin();
+$('#failClear').onclick=()=>{LS.set('fails',[]);renderFails()};
 $('#spPill').onclick=()=>{if(!LS.get('sp_tok',null))spLogin();else toast('Spotify 已登入，重開網頁也會記住（最長 6 個月）',3500)};
 $('#spListSave').onclick=async()=>{const u=spUri($('#spListLink').value);if(!u||!u.startsWith('spotify:playlist:')){toast('請貼上 Spotify「播放清單」的連結');return}
   if(!LS.get('sp_tok',null)){toast('請先登入 Spotify');return}LS.set('sp_list',u);toast('讀取播放清單中…');await loadRemote()};
@@ -739,7 +768,7 @@ $('#spTestBtn').onclick=async()=>{unlock();const u=spUri($('#spTestLink').value)
   const t=(await spTitle(u))||'Spotify 測試';await spPlay({id:'sp:test',title:t,spotify:u});};
 $('#connect2').onclick=()=>{unlock();bleConnect()};
 $('#conn').onclick=()=>{unlock();if(!T.ready)bleConnect()};
-for(const[id,key,def]of[['#optSpeak','optSpeak',true],['#optAnnounce','optAnnounce',true],['#optSpQuiet','optSpQuiet',true],['#optResume','optResume',true]]){$(id).checked=LS.get(key,def);$(id).onchange=e=>LS.set(key,e.target.checked)}
+for(const[id,key,def]of[['#optSpeak','optSpeak',true],['#optAnnounce','optAnnounce',true],['#optSpQuiet','optSpQuiet',true],['#optShort','optShort',true],['#optResume','optResume',true]]){$(id).checked=LS.get(key,def);$(id).onchange=e=>LS.set(key,e.target.checked)}
 $('#optSleep').value=String(LS.get('optSleep',0));$('#optSleep').onchange=e=>LS.set('optSleep',+e.target.value);
 function openPanel(){$('#panel').hidden=false;renderList();renderSyncHint();renderEditor();$('#log').textContent=logLines.join('\n')}
 $('#closePanel').onclick=()=>{$('#panel').hidden=true;render()};
@@ -757,7 +786,7 @@ if(!navigator.bluetooth&&!window.__storyTransport)$('#startHint').textContent=na
 $('#startBtn').onclick=async()=>{unlock();$('#startOv').hidden=true;wake();await bleConnect();if(!stories.length)openPanel()};
 $('#startSetup').onclick=()=>{unlock();$('#startOv').hidden=true;openPanel()};
 (async()=>{try{try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}stories=(await dbAll()).sort((a,b)=>a.order-b.order)}catch(e){toast('這個瀏覽器無法儲存故事')}
-  setConn();render();renderSp();await spHandleRedirect();loadRemote()})();
+  setConn();render();renderSp();renderFails();await spHandleRedirect();loadRemote()})();
 window.__story={stories:()=>stories,sync,render,spApi};
 }
 </script>
