@@ -168,34 +168,17 @@ textarea{width:100%;min-height:150px;padding:10px;border:1px solid #cfcde3;borde
     </div>
   </section>
   <section class="sec">
-    <h4>2　故事清單（最多 200 篇）</h4>
+    <h4>2　FM-1 上的故事（名稱可以改短）</h4>
     <p class="hint" id="remoteHint" hidden></p>
-    <p class="hint" id="localHint">貼上學校的清單會一次建好每篇的名稱，再幫每篇選音檔。也可以直接選多個音檔，用檔名當故事名稱。FM-1 螢幕會顯示編號和故事名稱，轉旋鈕時 iPad 會唸出名稱。</p>
-    <div class="row" id="localBtns">
-      <button class="btn" id="pasteList">貼上學校清單</button>
-      <label class="btn ghost">加入音檔（可多選）<input type="file" id="addAudio" accept=".mp3,.m4a,.aac,.wav,audio/*" multiple hidden></label>
-    </div>
     <div class="list" id="list"></div>
   </section>
 
   <section class="sec">
     <h4>3　同步到 FM-1</h4>
-    <p class="hint" id="syncHint">改過名稱、圖示、顏色或順序後，都要按一次同步。音檔留在 iPad，不會傳到 FM-1。</p>
+    <p class="hint" id="syncHint">清單有變動時，連著 FM-1 會自動同步；也可以按這裡手動同步。</p>
     <div class="row"><button class="btn big" id="syncBtn">同步到 FM-1</button><div class="prog2"><i id="syncBar"></i></div><span class="hint" style="margin:0" id="syncText"></span></div>
   </section>
 
-  <section class="sec" id="editorSec">
-    <h4>電腦用：編輯網站上的清單（stories.json）</h4>
-    <p class="hint">在電腦上排好故事後下載 <b>stories.json</b>，連同新加入的音檔、封面一起上傳到 GitHub repo 的 <b>stories</b> 資料夾（和 index.html 同一層）。iPad 重新整理就會下載新清單，連上 FM-1 時自動同步。</p>
-    <div class="row">
-      <label class="btn ghost">加入音檔（可多選）<input type="file" id="edAudio" accept=".mp3,.m4a,.aac,.wav,audio/*" multiple hidden></label>
-      <button class="btn" id="edDownload">下載 stories.json</button>
-    </div>
-    <div class="row" style="margin-top:10px">
-    </div>
-    <div class="list" id="edList"></div>
-    <p class="hint" id="edUploads" style="margin-top:12px"></p>
-  </section>
 
 
   <section class="sec">
@@ -232,14 +215,6 @@ textarea{width:100%;min-height:150px;padding:10px;border:1px solid #cfcde3;borde
   </section>
 </div>
 
-<div class="ov" id="pasteOv" hidden style="z-index:50">
-  <div class="dlg">
-    <h4>貼上學校清單</h4>
-    <p class="hint">一行一篇。前面的編號（1. 、一、）會自動拿掉。</p>
-    <textarea id="pasteText" placeholder="小紅帽&#10;三隻小豬&#10;龜兔賽跑"></textarea>
-    <div class="row" style="margin-top:12px;justify-content:flex-end"><button class="btn ghost" id="pasteCancel">取消</button><button class="btn" id="pasteOk">建立</button></div>
-  </div>
-</div>
 
 <script>
 {
@@ -274,33 +249,7 @@ const FG=hex565('#fff1c9');
 
 /* ===== 圖示與標題點陣 ===== */
 const FONT='"PingFang TC","Heiti TC","Noto Sans TC","Noto Sans CJK TC",sans-serif';
-function quantize(data){ // data: RGBA 160x160 -> {palette:[16 rgb565], icon:Uint8Array}
-  const N=160*160,px=new Float32Array(N*3);for(let i=0;i<N;i++){px[3*i]=data[4*i];px[3*i+1]=data[4*i+1];px[3*i+2]=data[4*i+2]}
-  const order=[...Array(N).keys()].filter(i=>i%7===0).sort((a,b)=>(px[3*a]+px[3*a+1]+px[3*a+2])-(px[3*b]+px[3*b+1]+px[3*b+2]));
-  const C=new Float32Array(48);for(let k=0;k<16;k++){const s=order[Math.floor((k+.5)/16*order.length)];C[3*k]=px[3*s];C[3*k+1]=px[3*s+1];C[3*k+2]=px[3*s+2]}
-  const lab=new Uint8Array(N);
-  for(let it=0;it<8;it++){const sum=new Float64Array(48),cnt=new Uint32Array(16);
-    for(let i=0;i<N;i++){let best=0,bd=1e12;const r=px[3*i],g=px[3*i+1],b=px[3*i+2];
-      for(let k=0;k<16;k++){const dr=r-C[3*k],dg=g-C[3*k+1],db=b-C[3*k+2],d=dr*dr*2+dg*dg*4+db*db*3;if(d<bd){bd=d;best=k}}
-      lab[i]=best;sum[3*best]+=r;sum[3*best+1]+=g;sum[3*best+2]+=b;cnt[best]++}
-    for(let k=0;k<16;k++)if(cnt[k]){C[3*k]=sum[3*k]/cnt[k];C[3*k+1]=sum[3*k+1]/cnt[k];C[3*k+2]=sum[3*k+2]/cnt[k]}}
-  const icon=new Uint8Array(SB.ICON_BYTES);for(let i=0;i<N;i++)icon[i>>1]|=i&1?lab[i]:lab[i]<<4;
-  const palette=[];for(let k=0;k<16;k++)palette.push(rgb565(C[3*k]|0,C[3*k+1]|0,C[3*k+2]|0));
-  return{palette,icon:Array.from(icon)}}
-function iconFromImage(img){return{palette:null,icon:1}}
-function iconFromImageOld(img){const c=document.createElement('canvas');c.width=c.height=160;const x=c.getContext('2d');
-  const s=Math.max(160/img.width,160/img.height),w=img.width*s,h=img.height*s;
-  x.fillStyle='#000';x.fillRect(0,0,160,160);x.drawImage(img,(160-w)/2,(160-h)/2,w,h);
-  return quantize(x.getImageData(0,0,160,160).data)}
 function iconFromText(title,ci){return{palette:null,icon:1}}
-function iconFromTextOld(title,ci){const c=document.createElement('canvas');c.width=c.height=160;const x=c.getContext('2d');const[dark,light]=COLORS[ci%COLORS.length];
-  x.fillStyle=dark;x.fillRect(0,0,160,160);
-  const g=x.createRadialGradient(64,52,10,80,80,96);g.addColorStop(0,light);g.addColorStop(1,dark);
-  x.fillStyle=g;x.beginPath();x.arc(80,80,74,0,Math.PI*2);x.fill();
-  x.fillStyle='rgba(255,255,255,.85)';for(const[a,b,r]of[[30,34,3],[128,28,2.5],[136,120,3],[24,124,2]]){x.beginPath();x.arc(a,b,r,0,7);x.fill()}
-  const ch=[...(title||'？').trim()][0]||'？';x.font='bold 92px '+FONT;x.textAlign='center';x.textBaseline='middle';
-  x.fillStyle='rgba(0,0,0,.25)';x.fillText(ch,83,89);x.fillStyle='#fffaf0';x.fillText(ch,80,85);
-  return quantize(x.getImageData(0,0,160,160).data)}
 /* 故事名稱：自己改的名字優先，其次自動縮短太長的名稱。 */
 function shortTitle(t){t=String(t||'').trim();let x=t.replace(/【[^】]*】|\[[^\]]*\]|〔[^〕]*〕|（[^）]*）|\([^)]*\)/g,' ');
   x=x.split(/\s*[｜|]\s*|\s+[-–—]\s+/).map(v=>v.trim()).filter(Boolean)[0]||'';x=x.replace(/[《》「」『』]/g,'').replace(/\s{2,}/g,' ').trim();
@@ -346,8 +295,6 @@ const dbAll=()=>tx('meta','readonly',s=>s.getAll()),dbPut=(st,v,k)=>tx(st,'readw
 const readBuf=f=>f.arrayBuffer?f.arrayBuffer():new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>res(r.result);r.onerror=()=>rej(r.error);r.readAsArrayBuffer(f)});
 let stories=[];// {id,title,order,color,palette,icon,iconKind,audio:{type,size,name}|null,url}
 const saveMeta=s=>dbPut('meta',s);
-function newStory(title,i){const s={id:'s'+Date.now().toString(36)+Math.random().toString(36).slice(2,6),title,order:stories.length,color:(stories.length)%COLORS.length,iconKind:'text',audio:null,url:''};
-  Object.assign(s,iconFromText(title,s.color));return s}
 const bankCrc=()=>stories.length?SB.crc32(SB.build(stories.map(recordOf)),20,SB.HEADER+stories.length*SB.RECORD):0;
 
 /* ===== 連線（藍牙 MIDI / Web MIDI / 測試） ===== */
@@ -412,11 +359,7 @@ function renderSyncHint(){const dirty=stories.length&&LS.get('synced',0)!==bankC
 
 /* ===== 網站上的清單：stories/stories.json ===== */
 let remote=null;// {count, at} when the site has a list
-const MANIFEST='stories/stories.json';
-const resolveUrl=p=>new URL(p,new URL('stories/',location.href)).href;
 function maybeAutoSync(){if(T.ready&&!syncing&&stories.length&&!stories.some(s=>s.loading)&&LS.get('synced',0)!==bankCrc()){log('清單有變動，自動同步到 FM-1');sync()}}
-function fileTag(r){return r.headers.get('etag')||r.headers.get('last-modified')||r.headers.get('content-length')||''}
-function loadImage(url){return new Promise((res,rej)=>{const i=new Image();i.onload=()=>res(i);i.onerror=()=>rej(new Error('image'));i.src=url})}
 let loadingRemote=false;
 /* ---------- Podcast 清單：iPad 自己向 Apple 查單集名稱和音檔，直接串流 ---------- */
 function jsonp(url){return new Promise((res,rej)=>{const cb='__jp'+Date.now().toString(36)+Math.random().toString(36).slice(2,7),sc=document.createElement('script');
@@ -503,6 +446,7 @@ function renderPod(){const el=$('#podList');if(!el)return;const L=LS.get('pod_li
     <button data-pa="browse" aria-label="這個節目的全部集數" title="這個節目的全部集數">☰</button><button data-pa="up" aria-label="往上">▲</button><button data-pa="down" aria-label="往下">▼</button><button data-pa="del" aria-label="刪除">✕</button></div>`).join('')
     +'<p class="hint">名稱太長可以在下面「故事清單」裡直接改。</p>':'<p class="hint">還沒有 Podcast。</p>'}
 async function loadPodcasts(L){remote={count:L.length,list:null,podcast:true};renderRemote();
+  if(!L.length&&!stories.length){render();return}
   const old=new Map(stories.map(s=>[s.id,s])),next2=[];let changed=false;
   for(let i=0;i<L.length;i++){const x=L[i],id='pod:'+x.ep,s=old.get(id)||{id,audio:null,palette:null,icon:null};
     const title=niceTitle(id,x.name)||'第 '+(i+1)+' 篇',color=i%7,key=['',title,color].join('|')+'|';
@@ -512,80 +456,11 @@ async function loadPodcasts(L){remote={count:L.length,list:null,podcast:true};re
   for(const s of stories)if(!next2.includes(s)){if(cur&&cur.id===s.id)stop();await dbDel('meta',s.id);await dbDel('audio',s.id);changed=true}
   if(next2.length!==stories.length||next2.some((s,i)=>stories[i]!==s))changed=true;
   stories=next2;if(changed)$('#heard').textContent='Podcast 清單：'+next2.length+' 篇';
-  render();if(!$('#panel').hidden){renderList();renderSyncHint()}maybeAutoSync()}
+  render();if(!$('#panel').hidden){renderList();renderSyncHint();renderRemote()}maybeAutoSync()}
 async function loadRemote(){
   if(loadingRemote)return;loadingRemote=true;
-  try{
-    const pod=LS.get('pod_list',[])||[];if(pod.length){await loadPodcasts(pod);return}
-    let r;try{r=await fetch(MANIFEST,{cache:'no-store'})}catch(e){if(remote)log('讀不到網站清單，先用上次下載的內容');return}
-    if(!r.ok){remote=null;renderRemote();return}
-    let list;try{const j=await r.json();list=(Array.isArray(j)?j:j.stories)||[]}catch(e){toast('stories.json 格式有誤，請重新產生',4000);return}
-    list=list.filter(x=>x&&typeof x.audio==='string'&&x.audio.trim()).slice(0,SB.MAX);
-    remote={count:list.length,list};if(!edNew.size)ed=null;renderRemote();
-    const old=new Map(stories.map(s=>[s.id,s])),next=[];let changed=false;
-    for(let i=0;i<list.length;i++){const it=list[i],spu='',id='r:'+it.audio.trim();
-      const s=old.get(id)||{id,audio:null,palette:null,icon:null};
-      let title=String(it.title||'').trim();if(!title)title=it.audio.trim().replace(/\.[^.]+$/,'');title=niceTitle(s.id,title);const color=Number.isInteger(it.color)?((it.color%7)+7)%7:i%7;
-      s.title=title;s.order=i;s.color=color;s.iconKind=it.cover?'image':'text';s.spotify='';s.url=resolveUrl(it.audio.trim());s.stream=!!it.podcast;if(s.stream&&!s.audio)s.audio=null;
-      /* 音檔：沒下載過或網站上的檔案換了才下載 */
-      let tag=null;if(!spu&&!s.stream)try{const h=await fetch(s.url,{method:'HEAD',cache:'no-store'});if(h.ok)tag=fileTag(h)}catch(e){}
-      if(!spu&&!s.stream&&(!s.audio||(tag&&s.audio.tag!==tag))){
-        $('#heard').textContent='下載第 '+(i+1)+' 篇：'+title;
-        try{const a=await fetch(s.url,{cache:'no-store'});if(!a.ok)throw new Error(a.status);const buf=await a.arrayBuffer();
-          await dbPut('audio',buf,id);s.audio={type:a.headers.get('content-type')||'audio/mpeg',size:buf.byteLength,name:it.audio.trim(),tag:tag||fileTag(a)};changed=true}
-        catch(e){log('下載失敗：'+it.audio+'（'+(e.message||e)+'）')}}
-      /* 圖示：封面圖或文字圖示 */
-      const coverUrl=it.cover?resolveUrl(String(it.cover).trim()):'',key=[coverUrl,title,color].join('|');
-      let ctag='';if(coverUrl){try{const h=await fetch(coverUrl,{method:'HEAD',cache:'no-store'});if(h.ok)ctag=fileTag(h)}catch(e){}}
-      if(s.iconKey!==key+'|'+ctag||!s.icon){
-        let done=false;if(coverUrl){try{Object.assign(s,iconFromImage(await loadImage(coverUrl+(ctag?'':'?t='+Date.now()))));done=true}catch(e){log('封面讀不到：'+it.cover)}}
-        if(!done)Object.assign(s,iconFromText(title,color));s.iconKey=key+'|'+ctag;changed=true}
-      await saveMeta(s);next.push(s)}
-    for(const s of stories)if(!next.includes(s)){if(cur&&cur.id===s.id)stop();await dbDel('meta',s.id);await dbDel('audio',s.id);changed=true}
-    if(next.length!==stories.length||next.some((s,i)=>stories[i]!==s))changed=true;
-    stories=next;$('#heard').textContent=changed?'已更新網站上的清單（'+next.length+' 篇）':'';
-    render();if(!$('#panel').hidden){renderList();renderSyncHint();renderEditor()}
-    maybeAutoSync();
-  }finally{loadingRemote=false}}
-function renderRemote(){const on=!!remote;$('#remoteHint').hidden=!on;$('#localHint').hidden=on;$('#localBtns').hidden=on;$('#editorSec').hidden=!!(remote&&remote.podcast);
-  if(remote&&remote.podcast){$('#remoteHint').innerHTML='清單來自上面的「Podcast 清單」（'+remote.count+' 篇）。要加減故事，在 Podcast 清單貼連結或刪除。';return}
-  if(on)$('#remoteHint').innerHTML='清單來自網站上的 <b>stories/stories.json</b>（'+remote.count+' 篇）。要修改請在電腦上用下面的「編輯網站上的清單」產生新的 stories.json，上傳後 iPad 重新整理就會更新。'}
-
-/* ===== 電腦用：編輯 stories.json ===== */
-let ed=null;const edNew=new Set();
-function edInit(){if(ed)return;ed=(remote&&remote.list?remote.list:[]).map((it,i)=>{const a=String(it.audio||'').trim();return{title:String(it.title||'').trim()||a.replace(/\.[^.]+$/,''),audio:a,cover:it.cover?String(it.cover).trim():'',color:Number.isInteger(it.color)?it.color:i%7}})}
-function renderEditor(){edInit();const L=$('#edList');
-  if(!ed.length){L.innerHTML='<p class="hint">還沒有故事。按「加入音檔」選這次學校給的音檔。</p>'}
-  else L.innerHTML=ed.map((r,i)=>`<div class="item" data-i="${i}" style="grid-template-columns:44px minmax(0,1fr)">
-    <div style="width:44px;height:44px;border-radius:10px;background:${COLORS[r.color%7][0]};color:#fff;display:grid;place-items:center;font-weight:700">${i+1}</div>
-    <div class="f">
-      <input type="text" value="${esc(r.title)}" data-act="title" aria-label="故事名稱">
-      <div class="aud">${'音檔：'+esc(r.audio)+(edNew.has(r.audio)?'（新加入，要上傳）':'')}　封面：${r.cover?esc(r.cover)+(edNew.has(r.cover)?'（新加入，要上傳）':''):'無（用文字圖示）'}</div>
-      <div class="chips">${COLORS.map((c,k)=>`<button class="sw${k===r.color%7?' on':''}" style="background:${c[0]}" data-act="color" data-k="${k}" aria-label="顏色 ${k+1}"></button>`).join('')}
-        <label>選封面圖<input type="file" accept="image/*" data-act="cover" hidden></label>${r.cover?'<button data-act="nocover">不用封面</button>':''}
-        <span style="flex:1"></span><button data-act="up" ${i?'':'disabled'}>上移</button><button data-act="down" ${i<ed.length-1?'':'disabled'}>下移</button><button class="warn" data-act="del">刪除</button></div>
-    </div></div>`).join('');
-  const up=[...edNew].filter(n=>ed.some(r=>r.audio===n||r.cover===n));
-  $('#edUploads').innerHTML=up.length?'這次要一起上傳到 stories 資料夾的檔案：<b>'+up.map(esc).join('、')+'</b>，加上 stories.json。':'下載的 stories.json 上傳到 stories 資料夾即可（覆蓋舊的）。'}
-$('#edAudio').addEventListener('change',e=>{edInit();for(const f of Array.from(e.target.files||[])){if(ed.length>=SB.MAX){toast('最多 '+SB.MAX+' 篇');break}
-    if(ed.some(r=>r.audio===f.name)){toast(f.name+' 已經在清單裡');continue}
-    ed.push({title:f.name.replace(/\.[^.]+$/,''),audio:f.name,cover:'',color:ed.length%7});edNew.add(f.name)}
-  e.target.value='';renderEditor()});
-$('#edList').addEventListener('change',e=>{const it=e.target.closest('.item');if(!it)return;const r=ed[+it.dataset.i];
-  if(e.target.dataset.act==='title')r.title=e.target.value.trim()||r.title;
-  if(e.target.dataset.act==='cover'&&e.target.files[0]){r.cover=e.target.files[0].name;edNew.add(r.cover)}
-  renderEditor()});
-$('#edList').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const i=+b.closest('.item').dataset.i,a=b.dataset.act;
-  if(a==='color')ed[i].color=+b.dataset.k;
-  if(a==='nocover')ed[i].cover='';
-  if(a==='up'||a==='down'){const j=a==='up'?i-1:i+1;[ed[i],ed[j]]=[ed[j],ed[i]]}
-  if(a==='del'){if(!b.dataset.sure){b.dataset.sure=1;b.textContent='確定刪除？';setTimeout(()=>{if(b.isConnected){delete b.dataset.sure;b.textContent='刪除'}},3000);return}ed.splice(i,1)}
-  renderEditor()});
-$('#edDownload').onclick=()=>{edInit();if(!ed.length){toast('先加入故事');return}
-  const out=ed.map(r=>{const o={title:r.title};o.audio=r.audio;o.color=r.color%7;if(r.cover)o.cover=r.cover;return o});
-  const blob=new Blob([JSON.stringify(out,null,2)+'\n'],{type:'application/json'}),a=document.createElement('a');
-  a.href=URL.createObjectURL(blob);a.download='stories.json';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),5000);
-  toast('已下載 stories.json，連同新檔案上傳到 GitHub 的 stories 資料夾',4500)};
+  try{const pod=LS.get('pod_list',[])||[];await loadPodcasts(pod)}finally{loadingRemote=false}}
+function renderRemote(){const n=(LS.get('pod_list',[])||[]).length;$('#remoteHint').hidden=false;$('#remoteHint').innerHTML=n?'共 '+n+' 篇，來自上面的 Podcast 清單。順序和刪除在 Podcast 清單調整；名稱可以在這裡改短。':'還沒有故事。在上面的 Podcast 清單貼連結加入。'}
 
 /* ===== 播放 ===== */
 const audio=new Audio();audio.preload='auto';audio.setAttribute('playsinline','');
@@ -664,8 +539,7 @@ function streamPlay(i,s){if(cur&&cur.url&&cur.url.startsWith('blob:'))URL.revoke
 audio.addEventListener('error',()=>{const s=cur&&cur.kind==='file'&&stories.find(x=>x.id===cur.id);if(s&&s.stream)playFail(s,navigator.onLine===false?'offline':'file',audio.error&&audio.error.message)});
 async function startPlay(i,s){
   savePos();let buf=await dbGet('audio',s.id);
-  if(!buf&&s.url&&s.stream){streamPlay(i,s);return}
-  if(!buf&&s.url){try{const r=await fetch(s.url);if(!r.ok)throw 0;buf=await r.arrayBuffer();await dbPut('audio',buf,s.id);s.audio={type:r.headers.get('content-type')||'audio/mpeg',size:buf.byteLength,name:s.url.split('/').pop()};await saveMeta(s)}catch(e){buf=null}}
+  if(!buf&&s.url){streamPlay(i,s);return}
   if(!buf){speak('這個故事還沒有聲音');log('第 '+(i+1)+' 篇沒有音檔');return}
   if(cur&&cur.url)URL.revokeObjectURL(cur.url);cur={id:s.id,kind:'file',url:URL.createObjectURL(new Blob([buf],{type:(s.audio&&s.audio.type)||'audio/mpeg'}))};
   try{speechSynthesis.cancel()}catch(e){}
@@ -700,55 +574,28 @@ function render(){const i=Math.min(sel,Math.max(0,stories.length-1)),s=stories[i
   const mine=cur&&s&&cur.id===s.id;drawScreen($('#screen'),s?recordOf(s):null,i,stories.length,{mine,st:stateNow(),p:cur&&curDur()?curPos()/curDur()*127:0,link:T.ready});
   const playing=cur&&stories.find(x=>x.id===cur.id);
   $('#nowTitle').textContent=playing?playing.title:s?s.title:'還沒有故事';
-  $('#nowState').textContent=!stories.length?'長按右上角「設定」2 秒，加入學校的故事':playing?(isPaused()?'已暫停　按 PLAY 繼續，按 SEQ 從頭播':'播放中　按 PLAY 暫停，按 SEQ 從頭播'):'轉 FM-1 的旋鈕選故事，按 PLAY 開始';
+  $('#nowState').textContent=!stories.length?'長按右上角「設定」2 秒，在 Podcast 清單貼連結':playing?(isPaused()?'已暫停　按 PLAY 繼續，按 SEQ 從頭播':'播放中　按 PLAY 暫停，按 SEQ 從頭播'):'轉 FM-1 的旋鈕選故事，按 PLAY 開始';
   renderBar();renderTips()}
 function renderBar(){const d=curDur();$('#prog').style.width=cur&&isFinite(d)&&d?Math.min(100,curPos()/d*100)+'%':'0';$('#tCur').textContent=fmt(cur?curPos():0);$('#tDur').textContent=fmt(cur&&isFinite(d)?d:0)}
 function renderTips(){const t=[];if(!T.ready)t.push('<b>FM-1 還沒連線。</b>點右上角的「未連線 FM-1」重新連線。');
   if(stories.length&&LS.get('synced',0)!==bankCrc())t.push('<b>清單有變動。</b>到設定按「同步到 FM-1」。');
-  const miss=stories.filter(s=>!s.audio&&!s.url&&!s.stream).length;if(miss)t.push('<b>有 '+miss+' 篇還沒有音檔。</b>');
-  const el=$('#tips');el.innerHTML=t.join('<br>');el.hidden=!t.length}
+    const el=$('#tips');el.innerHTML=t.join('<br>');el.hidden=!t.length}
 function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 function renderList(){const L=$('#list');
-  if(!stories.length){L.innerHTML='<p class="hint">還沒有故事。</p>';return}
+  if(!stories.length){L.innerHTML='';return}
+  const names=LS.get('names',{})||{};
   L.innerHTML=stories.map((s,i)=>`<div class="item" data-id="${esc(s.id)}">
-    <div><div class="badge" style="background:${COLORS[s.color%COLORS.length][0]}">${i+1}</div><div class="no">FM-1 第 ${i+1} 篇</div></div>
+    <div><div class="badge" style="background:${COLORS[s.color%COLORS.length][0]}">${i+1}</div></div>
     <div class="f">
       <input type="text" value="${esc(s.title)}" data-act="title" aria-label="故事名稱" placeholder="輸入短一點的名字">
-      <div class="aud ${s.audio?'ok':s.url?'':'miss'}">${s.audio?'音檔：'+esc(s.audio.name||'已加入')+'（'+(s.audio.size/1048576).toFixed(1)+' MB）':s.url?(s.stream?'Podcast（連網串流）':'網址：'+esc(s.url)+'（第一次播放時下載）'):'還沒有音檔'}</div>
-      <div class="chips"${remote?' hidden':''}>
-        <label>選音檔<input type="file" accept=".mp3,.m4a,.aac,.wav,audio/*" data-act="audio" hidden></label>
-        <button data-act="url">貼音檔網址</button>
-        <button data-act="test">試聽</button>
-      </div>
-      ${remote?'<div class="chips"><button data-act="test">試聽</button><button data-act="rename">改名</button>'+((LS.get('names',{})||{})[s.id]?'<button data-act="unname">用原本的名稱</button>':'')+'</div>':''}
-      <div class="chips"${remote?' hidden':''}>${COLORS.map((c,k)=>`<button class="sw${k===s.color?' on':''}" style="background:${c[0]}" data-act="color" data-k="${k}" aria-label="顏色 ${k+1}"></button>`).join('')}
-        <span style="flex:1"></span><button data-act="up" ${i?'':'disabled'}>上移</button><button data-act="down" ${i<stories.length-1?'':'disabled'}>下移</button><button class="warn" data-act="del">刪除</button></div>
-    </div></div>`).join('');
-}
-async function reorder(){stories.forEach((s,j)=>s.order=j);for(const s of stories)await saveMeta(s);renderList();render();renderSyncHint()}
+      <div class="aud ok">${s.audio?'已存在 iPad（沒網路也能聽）':'連網串流'}</div>
+      <div class="chips"><button data-act="test">試聽</button>${names[s.id]?'<button data-act="unname">用原本的名稱</button>':''}</div>
+    </div></div>`).join('')}
 $('#list').addEventListener('change',async e=>{const it=e.target.closest('.item');if(!it)return;const s=stories.find(x=>x.id===it.dataset.id),a=e.target.dataset.act;
-  if(a==='title'){const v=e.target.value.trim(),n=LS.get('names',{})||{};if(v)n[s.id]=v;else delete n[s.id];LS.set('names',n);s.title=v||s.title;if(s.id.startsWith('pod:'))podSave(LS.get('pod_list',[])||[]);if(s.iconKind==='text')Object.assign(s,iconFromText(s.title,s.color));await saveMeta(s);renderList();render();renderSyncHint();clearTimeout(window.__renT);window.__renT=setTimeout(maybeAutoSync,1500)}
-  if(a==='audio'&&e.target.files[0]){const f=e.target.files[0];try{await dbPut('audio',await readBuf(f),s.id);s.audio={type:f.type||'audio/mpeg',size:f.size,name:f.name};await saveMeta(s);toast('已加入音檔')}catch(x){toast('加入失敗，iPad 空間可能不夠')}renderList();renderTips()}
-  if(a==='image'&&e.target.files[0]){const f=e.target.files[0],url=URL.createObjectURL(f),img=new Image();img.onload=async()=>{Object.assign(s,iconFromImage(img));s.iconKind='image';URL.revokeObjectURL(url);await saveMeta(s);renderList();render();renderSyncHint()};img.onerror=()=>toast('這張圖片讀不出來');img.src=url}});
+  if(a==='title'){const v=e.target.value.trim(),n=LS.get('names',{})||{};if(v)n[s.id]=v;else delete n[s.id];LS.set('names',n);s.title=v||s.title;if(s.id.startsWith('pod:'))podSave(LS.get('pod_list',[])||[]);if(s.iconKind==='text')Object.assign(s,iconFromText(s.title,s.color));await saveMeta(s);renderList();render();renderSyncHint();clearTimeout(window.__renT);window.__renT=setTimeout(maybeAutoSync,1500)}});
 $('#list').addEventListener('click',async e=>{const b=e.target.closest('button');if(!b)return;const it=b.closest('.item'),s=stories.find(x=>x.id===it.dataset.id),i=stories.indexOf(s),a=b.dataset.act;
-  if(a==='rename'){const inp=it.querySelector('input[data-act="title"]');inp.focus();inp.select();return}
-  if(a==='unname'){const n=LS.get('names',{})||{};delete n[s.id];LS.set('names',n);toast('改回原本的名稱，重新讀取中…');await loadRemote();renderList();return}
-  if(a==='color'){s.color=+b.dataset.k;if(s.iconKind==='text')Object.assign(s,iconFromText(s.title,s.color));await saveMeta(s);renderList();render();renderSyncHint()}
-  if(a==='texticon'){s.iconKind='text';Object.assign(s,iconFromText(s.title,s.color));await saveMeta(s);renderList();render();renderSyncHint()}
-  if(a==='url'){const box=document.createElement('div');box.className='row';box.innerHTML='<input type="text" placeholder="https://…mp3" style="flex:1;padding:8px;border:1px solid #cfcde3;border-radius:10px"><button class="btn">儲存</button>';
-    b.closest('.f').appendChild(box);const inp=box.querySelector('input');inp.value=s.url||'';inp.focus();box.querySelector('button').onclick=async()=>{s.url=inp.value.trim();await saveMeta(s);renderList();renderTips();toast('學校網站常擋下載；第一次播放失敗的話，請先把音檔存到「檔案」再選取',4500)}}
-  if(a==='test'){unlock();sel=i;play(i)}
-  if(a==='up'||a==='down'){const j=a==='up'?i-1:i+1;[stories[i],stories[j]]=[stories[j],stories[i]];await reorder()}
-  if(a==='del'){if(b.dataset.sure){if(cur&&cur.id===s.id)stop();await dbDel('meta',s.id);await dbDel('audio',s.id);stories.splice(i,1);await reorder()}else{b.dataset.sure=1;b.textContent='確定刪除？';setTimeout(()=>{if(b.isConnected){delete b.dataset.sure;b.textContent='刪除'}},3000)}}});
-$('#pasteList').onclick=()=>{$('#pasteOv').hidden=false;$('#pasteText').focus()};
-$('#pasteCancel').onclick=()=>$('#pasteOv').hidden=true;
-$('#pasteOk').onclick=async()=>{const lines=$('#pasteText').value.split(/\r?\n/).map(l=>l.replace(/^\s*(\d+|[一二三四五六七八九十]+)\s*[.、．:)）]\s*/,'').trim()).filter(Boolean);
-  let added=0;for(const t of lines){if(stories.length>=SB.MAX){toast('最多 '+SB.MAX+' 篇，後面的沒有加入');break}const s=newStory(t);stories.push(s);await saveMeta(s);added++}
-  $('#pasteOv').hidden=true;$('#pasteText').value='';renderList();render();renderSyncHint();if(added)toast('已建立 '+added+' 篇，接著幫每篇選音檔')};
-$('#addAudio').addEventListener('change',async e=>{const fs=Array.from(e.target.files||[]);e.target.value='';
-  for(const f of fs){if(stories.length>=SB.MAX){toast('最多 '+SB.MAX+' 篇');break}const s=newStory(f.name.replace(/\.[^.]+$/,''));
-    try{await dbPut('audio',await readBuf(f),s.id);s.audio={type:f.type||'audio/mpeg',size:f.size,name:f.name};stories.push(s);await saveMeta(s)}catch(x){toast('加入失敗：'+f.name)}}
-  renderList();render();renderSyncHint()});
+  if(a==='unname'){const n=LS.get('names',{})||{};delete n[s.id];LS.set('names',n);podSave(LS.get('pod_list',[])||[]);toast('改回原本的名稱');await loadRemote();renderList();renderPod();return}
+  if(a==='test'){unlock();sel=i;play(i)}});
 $('#syncBtn').onclick=()=>{unlock();sync()};
 function renderVoices(){const sel=$('#vVoice');if(!sel||!window.speechSynthesis)return;const vs=speechSynthesis.getVoices().filter(v=>/^(zh|en)/i.test(v.lang));
   const cur=LS.get('vVoice','');sel.innerHTML='<option value="">預設（中文）</option>'+vs.map(v=>`<option value="${esc(v.voiceURI)}"${v.voiceURI===cur?' selected':''}>${esc(v.name)}（${esc(v.lang)}）</option>`).join('');
@@ -788,7 +635,7 @@ $('#connect2').onclick=()=>{unlock();bleConnect()};
 $('#conn').onclick=()=>{unlock();if(!T.ready)bleConnect()};
 for(const[id,key,def]of[['#optSpeak','optSpeak',true],['#optAnnounce','optAnnounce',true],['#optShort','optShort',true],['#optPodCache','optPodCache',true],['#optResume','optResume',true]]){$(id).checked=LS.get(key,def);$(id).onchange=e=>LS.set(key,e.target.checked)}
 $('#optSleep').value=String(LS.get('optSleep',0));$('#optSleep').onchange=e=>LS.set('optSleep',+e.target.value);
-function openPanel(){$('#panel').hidden=false;renderList();renderSyncHint();renderEditor();$('#log').textContent=logLines.join('\n')}
+function openPanel(){$('#panel').hidden=false;renderList();renderSyncHint();renderRemote();renderPod();$('#log').textContent=logLines.join('\n')}
 $('#closePanel').onclick=()=>{$('#panel').hidden=true;render()};
 /* 長按 2 秒打開設定，避免小孩誤觸 */
 let holdT=null,holdStart=0,raf=0;const hb=$('#holdbar');
