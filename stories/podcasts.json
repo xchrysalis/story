@@ -1,5 +1,5 @@
 {
- "updated": 1797774524771,
+ "updated": 1797774531675,
  "list": [
   {
    "ep": "rss1525687063_uigxir",
@@ -11,21 +11,21 @@
    "link": ""
   },
   {
-   "ep": "rss1525687063_g898yy",
-   "show": "1525687063",
-   "showName": "水獺媽媽巧巧話｜聽巧慧說故事學台語！",
-   "name": "EP136 生氣王子（學習情緒控制）",
-   "audio": "https://anchor.fm/s/2e916170/podcast/play/57999210/https%3A%2F%2Fd3ctxlq1ktw2nl.cloudfront.net%2Fstaging%2F2022-8-23%2Fcb7e9e2f-a552-3333-4400-c8529f4f533d.mp3",
-   "date": "2022-09-29",
-   "link": ""
-  },
-  {
    "ep": "rss1525687063_l4ooza",
    "show": "1525687063",
    "showName": "水獺媽媽巧巧話｜聽巧慧說故事學台語！",
    "name": "EP137 愛哭公主（學習情緒控制）",
    "audio": "https://anchor.fm/s/2e916170/podcast/play/58303392/https%3A%2F%2Fd3ctxlq1ktw2nl.cloudfront.net%2Fstaging%2F2022-8-29%2Ff5f0145f-a32f-7cf1-e8a9-3fd2ab0d3336.mp3",
    "date": "2022-10-06",
+   "link": ""
+  },
+  {
+   "ep": "rss1525687063_g898yy",
+   "show": "1525687063",
+   "showName": "水獺媽媽巧巧話｜聽巧慧說故事學台語！",
+   "name": "EP136 生氣王子（學習情緒控制）",
+   "audio": "https://anchor.fm/s/2e916170/podcast/play/57999210/https%3A%2F%2Fd3ctxlq1ktw2nl.cloudfront.net%2Fstaging%2F2022-8-23%2Fcb7e9e2f-a552-3333-4400-c8529f4f533d.mp3",
+   "date": "2022-09-29",
    "link": ""
   },
   {
